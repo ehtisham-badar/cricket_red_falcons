@@ -110,6 +110,52 @@ public class NewsService {
                 });
     }
 
+    private static final String MATCH5_SEEDED = "newsMatch5Seeded";
+
+    /** The Match 5 summary (with Nauman Akhtar's picture) and a post celebrating the first win, once each. */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void seedMatch5Once() {
+        if (settings.existsById(MATCH5_SEEDED)) return;
+        Instant now = Instant.now();
+        NewsPost summary = new NewsPost(UUID.randomUUID().toString(), MATCH5_TITLE, "Match Summary", MATCH5_BODY, false, now.toString());
+        players.findAll().stream().filter(p -> NameMatch.norm(p.getName()).equals("nauman akhtar")).findFirst()
+                .ifPresent(p -> summary.setPlayerId(p.getId()));
+        posts.save(summary);
+        posts.save(new NewsPost(UUID.randomUUID().toString(), WIN_TITLE, "Victory", WIN_BODY, false, now.plusSeconds(1).toString()));
+        settings.save(new Setting(MATCH5_SEEDED, "true"));
+    }
+
+    private static final String MATCH5_TITLE = "Match 5 Summary – Red Falcons beat Galacticos by 19 runs";
+    private static final String MATCH5_BODY = """
+            HPL League Stage, Match 13 · Sat 21 Nov · Sabzazar Cricket Stadium
+
+            Red Falcons 167/7 (20 overs) · Galacticos 148/8 (20 overs)
+            Red Falcons won by 19 runs. Player of the Match: Nauman Akhtar.
+
+            Batting first, Nauman Akhtar set the tone with a blistering 47 off 24 balls (6 fours, 2 sixes). Roshaan Ullah Zaheer kept the scoreboard moving with 33 off 21, Umair Ayub Rana added a valuable 22 off 20, and Talha Ramzan finished strongly with 17* off 11. Adnan Younis (15 off 11) and Ehtisham Badar (10 off 7) chipped in to take us to 167.
+
+            With the ball, Talha Ramzan (2/23) and Nauman Akhtar (2/24) did the damage, Umair Ayub Rana was superb with 4 tight overs for just 21, and Adnan Younis and Haider Ali picked up a wicket each to keep Galacticos to 148/8.
+
+            Top performers
+            • Nauman Akhtar – 47 (24), 2/24, a caught & bowled and a run out. A true all-round show.
+            • Talha Ramzan – 17* (11), 2/23 and a catch.
+            • Roshaan Ullah Zaheer – 33 (21) in the middle order.
+            • Umair Ayub Rana – 22 (20) and 4 overs for only 21 runs.
+            • Ehtisham Badar – a sharp, tidy job behind the stumps: just 1 bye conceded in 20 overs, plus a run out. Great effort with the gloves, skipper!
+
+            Well played, Falcons! 🦅""";
+
+    private static final String WIN_TITLE = "Our first win of the season! 🏆";
+    private static final String WIN_BODY = """
+            What a day for Red Falcons! We beat Galacticos by 19 runs at Sabzazar Cricket Stadium for our first win of the HPL season.
+
+            After four tough matches, the team stuck together and it showed today: big hitting at the top, smart finishing, disciplined bowling and sharp work in the field. Every single player played their part.
+
+            Thank you to everyone who came out and supported the team. This is just the beginning, let's keep this momentum going into the next match!
+
+            Congratulations, Falcons! 🦅🔥""";
+
     /** Pinned first, then newest first. */
     @Transactional(readOnly = true)
     public List<NewsPost> list() {
