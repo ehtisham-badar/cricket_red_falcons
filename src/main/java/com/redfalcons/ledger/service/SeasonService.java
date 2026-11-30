@@ -50,10 +50,12 @@ public class SeasonService {
     private final SquadService squads;
     private final jakarta.persistence.EntityManager em;
     private final NewsService news;
+    private final com.redfalcons.ledger.repo.SettingRepository settingsRepo;
 
     public SeasonService(SeasonRepository seasons, LedgerService ledger, ObjectMapper json, ArchivedSeasons archived,
                          LeagueFeedService league, TournamentScorecards scorecards, SquadService squads,
-                         jakarta.persistence.EntityManager em, NewsService news) {
+                         jakarta.persistence.EntityManager em, NewsService news, com.redfalcons.ledger.repo.SettingRepository settingsRepo) {
+        this.settingsRepo = settingsRepo;
         this.em = em;
         this.news = news;
         this.seasons = seasons;
@@ -188,7 +190,7 @@ public class SeasonService {
         SettingsDto s = cur.settings();
         SettingsDto settings = new SettingsDto(s.currency(), s.maxPerMatch(), s.roundUp(), s.payBank(), s.payTitle(), s.payAccount(),
                 s.viewerAccess(), s.statsVisibility(), s.daysVisibility(), s.showNextMatch(), s.showFixtures(), s.adminShowFixtures(),
-                bpo, null);
+                bpo, null, false, false); // no shirts and no Divide money in a new season
         // The save below replaces rows with bulk deletes, so it must not find the ones just read still loaded.
         em.flush();
         em.clear();
@@ -201,6 +203,20 @@ public class SeasonService {
         league.startOver();
         if (name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) news.welcomeSeason2Once(players.stream().map(PlayerDto::name).toList());
         return ledger.load();
+    }
+
+    /**
+     * Once, for a Season 2 started before seasons had these switches: no shirts and no Divide money in it. Only when
+     * a season has been archived and the live one is Season 2, and the admin hasn't set either switch yet.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    @Transactional
+    public void season2SwitchesOnce() {
+        if (seasons.count() == 0 || settingsRepo.existsById(LedgerService.SHIRTS_ON) || settingsRepo.existsById(LedgerService.DIVIDE_ON)) return;
+        String name = settingsRepo.findById("tournamentName").map(com.redfalcons.ledger.model.Setting::getValue).orElse("");
+        if (!name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) return;
+        settingsRepo.save(new com.redfalcons.ledger.model.Setting(LedgerService.SHIRTS_ON, "false"));
+        settingsRepo.save(new com.redfalcons.ledger.model.Setting(LedgerService.DIVIDE_ON, "false"));
     }
 
     @Transactional

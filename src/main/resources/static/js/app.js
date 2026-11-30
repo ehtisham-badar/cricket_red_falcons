@@ -36,13 +36,13 @@
     { id: 'players', label: 'Team', icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>' },
     { id: 'announce', label: 'Announce', staffTab: true, icon: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>' },
     { id: 'polls', label: 'Polls', staffTab: true, icon: '<path d="M3 3v18h18"/><path d="M8 17V9M13 17V5M18 17v-6"/>' },
-    { id: 'shirtpay', label: 'Shirt money', adminTab: true, icon: '<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>' },
+    { id: 'shirtpay', label: 'Shirt money', adminTab: true, shirtTab: true, icon: '<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>' },
     { id: 'tournament', label: 'Tournament', icon: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>' },
     { id: 'requests', label: 'Requests', adminTab: true, icon: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>' },
     { id: 'accounts', label: 'Accounts', adminTab: true, icon: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
     { id: 'games', label: 'Matches', playerTab: true, icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' },
     { id: 'profile', label: 'Profile', userTab: true, icon: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>' },
-    { id: 'kit', label: 'Kit sizes', adminTab: true, icon: '<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>' },
+    { id: 'kit', label: 'Kit sizes', adminTab: true, shirtTab: true, icon: '<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>' },
     { id: 'settings', label: 'Settings', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' }
   ];
 
@@ -394,6 +394,9 @@
   // Stats and counts follow the stricter rule: only the admin sees anything from a match before it is finished.
   const statsMatchVisible = m => realAdmin() || (!m.test && m.finished);
   const daysVisible = () => realAdmin() || !!(session && session.managerToken) || (!!state && state.settings.daysVisibility === 'all');
+  // Shirts and kit (orders, sizes, shirt money), and Divide money on Team: switched off for Season 2.
+  const shirtsOn = () => !state || state.settings.shirts !== false;
+  const divideOn = () => !state || state.settings.divide !== false;
   const statsVisible = () => realAdmin() || (!!state && state.settings.statsVisibility === 'all');
   const seesMoneyOf = p => !ownOnly() || (myPlayer() || {}).id === p.id;
   const cur = () => state.settings.currency;
@@ -547,6 +550,8 @@
         showNextMatch: s.showNextMatch !== false,
         showFixtures: s.showFixtures === true,
         adminShowFixtures: s.adminShowFixtures !== false,
+        shirts: s.shirts !== false,
+        divide: s.divide !== false,
         ballsPerOver: s.ballsPerOver === 6 ? 6 : 5,
         leagueUrl: s.leagueUrl || ''
       }
@@ -1514,7 +1519,7 @@
             ${realMatches.map(m => `<option value="${esc(m.id)}" ${d.matchId === m.id ? 'selected' : ''}>${esc(matchLine(m))}</option>`).join('')}
           </select></label>
         <div class="ann-templates"><span class="muted">Templates</span>
-          ${ANN_TEMPLATES.map(x => `<button class="chip" data-action="ann-template" data-t="${x.id}">${x.label}</button>`).join('')}</div>
+          ${ANN_TEMPLATES.filter(x => x.id !== 'kit' || shirtsOn()).map(x => `<button class="chip" data-action="ann-template" data-t="${x.id}">${x.label}</button>`).join('')}</div>
         <label class="ann-field"><span>Title</span>
           <input class="field" type="text" maxlength="80" value="${esc(d.title)}" placeholder="e.g. Match reminder" data-input="ann-title" data-focus="ann-title"></label>
         <label class="ann-field"><span>Message <small class="muted" id="ann-count">${d.body.length}/300</small></span>
@@ -1653,7 +1658,7 @@
           return `<article class="note-card ${n.kind === 'announcement' || n.kind === 'notice' ? 'is-ann' : ''}"><div class="note-head"><strong>${esc(n.title)}</strong>
             <small>${n.kind === 'announcement' && n.author ? `${esc(n.author)} · ` : ''}${ago(n.createdAt)}</small></div>
             <p class="note-detail">${esc(n.body)}</p>
-            ${n.action === 'kit' ? `<button class="btn btn-gold small" data-action="open-kit-form">${icon('<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>', 16)} Choose my shirt size</button>` : ''}
+            ${n.action === 'kit' && shirtsOn() ? `<button class="btn btn-gold small" data-action="open-kit-form">${icon('<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>', 16)} Choose my shirt size</button>` : ''}
             ${n.action === 'profile' ? `<button class="btn btn-gold small" data-action="open-profile-form">${icon(PERSON_PATH, 16)} Update my profile</button>` : ''}
             ${m && matchVisible(m) ? `<span class="ann-chip">${m.label}${m.opponent ? ` · vs ${esc(m.opponent)}` : ''}</span>` : ''}</article>`;
         }).join('')
@@ -2269,12 +2274,14 @@
     if (focusKey && typeof active.selectionStart === 'number') sel = [active.selectionStart, active.selectionEnd];
 
     document.body.classList.toggle('is-admin', isAdmin());
+    document.body.classList.toggle('no-shirt', !shirtsOn());
+    document.body.classList.toggle('no-divide', !divideOn());
     const bell = $('#bell');
     const bellCount = realAdmin() ? inboxCount() + adminUnread() : unreadCount();
     bell.hidden = isGuest();
     bell.dataset.count = bellCount;
     bell.setAttribute('aria-label', bellCount ? `Notifications, ${bellCount} new` : 'Notifications');
-    const shown = t => (!isGuest() || t.id === 'tournament' || t.id === 'profile') && (!t.adminTab || realAdmin()) && (!t.userTab || isUser()) && (!t.playerTab || (!realAdmin() && !isManager())) && (!t.staffTab || isStaff()) && (!t.statsTab || statsVisible()) && (!t.daysTab || daysVisible()) && !(archive && t.id === 'settings');
+    const shown = t => (!isGuest() || t.id === 'tournament' || t.id === 'profile') && (!t.adminTab || realAdmin()) && (!t.userTab || isUser()) && (!t.playerTab || (!realAdmin() && !isManager())) && (!t.staffTab || isStaff()) && (!t.statsTab || statsVisible()) && (!t.daysTab || daysVisible()) && (!t.shirtTab || shirtsOn()) && !(archive && t.id === 'settings');
     if (TABS.some(t => t.id === tab && !shown(t))) tab = isGuest() ? 'tournament' : 'summary';
     const tabDef = id => TABS.find(t => t.id === id);
     const visibleIn = g => g.tabs.filter(id => shown(tabDef(id)));
@@ -2704,6 +2711,7 @@
 
   // Money sent to the shirt maker for the orders (shirts): kept apart from the league's management.
   function shirtBlock() {
+    if (!shirtsOn()) return '';
     const t = C.totals(state, fmt);
     const admin = isAdmin();
     if (!(t.chargesSpent > 0) && !state.shirtPayments.length) return '';
@@ -2760,10 +2768,10 @@
       </div>`;
     }).join('');
     return `<section class="panel">
-      <div class="panel-head"><h3>Orders &amp; extra charges</h3><p class="muted">Charge chosen players for something like a shirt. It adds to their balance and gets its own column on the season sheet.</p></div>
+      <div class="panel-head"><h3>Orders &amp; extra charges</h3><p class="muted">Charge chosen players for something${shirtsOn() ? ' like a shirt' : ''}. It adds to their balance and gets its own column on the season sheet.</p></div>
       ${rows ? `<div class="exp-rows charge-rows"><div class="exp-head"><span>Title</span><span>Each</span><span></span></div>${rows}</div>` : ''}
       <div class="quick-add"><span class="muted">Add:</span>
-        <button class="chip" data-action="add-charge" data-title="Shirt">+ Shirt</button>
+        ${shirtsOn() ? '<button class="chip" data-action="add-charge" data-title="Shirt">+ Shirt</button>' : ''}
         <button class="chip" data-action="add-charge" data-title="">+ Other</button>
       </div>
     </section>`;
@@ -3247,7 +3255,7 @@
     const cell = v => v > 0 ? fmt(v) : '';
     const cols = ms.map(m => ({ label: m.short, sub: m.opponent || m.desc || '', type: m.type }));
     if (hasOther) cols.push({ label: 'Unplayed', sub: 'match due', type: 'tour' });
-    if (hasCharge) cols.push({ label: 'Shirt Price', sub: '', type: 'charge' });
+    if (hasCharge) cols.push({ label: shirtsOn() ? 'Shirt Price' : 'Orders', sub: '', type: 'charge' });
     return window.RFBalanceImage.renderTable({
       viewLabel: { all: 'All contributions', fee: 'Match fee only', exp: 'Expenses only' }[contribView],
       cols,
@@ -3336,7 +3344,7 @@
       });
       const other = [];
       if (Math.abs(c.leagueOther) >= 0.005) other.push(['Unplayed match due', '', '', money(c.leagueOther), '-', '-', money(c.leagueOther)]);
-      if (c.charges > 0) other.push(['Shirt Price', '', '', '-', '-', '-', money(c.charges)]);
+      if (c.charges > 0) other.push([shirtsOn() ? 'Shirt Price' : 'Orders', '', '', '-', '-', '-', money(c.charges)]);
       doc.autoTable({
         startY: 82, margin: { left: M, right: M }, theme: 'grid', styles: { fontSize: 8.5, cellPadding: 4 }, headStyles: head,
         head: [['Match / training', 'Date', 'Status', 'Match fee', 'Shared', 'Items', 'Total']],
@@ -3469,7 +3477,7 @@
     }
     if (!realAdmin() && feed) {
       const me = myPlayer();
-      const req = feed.find(n => n.action === 'kit');
+      const req = shirtsOn() && feed.find(n => n.action === 'kit');
       if (req && !(me && me.kitAt && me.kitAt >= req.createdAt)) {
         items.push(item(icon('<path d="M20.4 3.6 16 2l-4 3-4-3-4.4 1.6L2 8l3 2v10h14V10l3-2z"/>', 22), 'Choose your shirt size', 'Pick your size from the chart and add your jersey name and number.', '<button class="btn btn-gold" data-action="open-kit-form">Choose now</button>'));
       }
@@ -3789,6 +3797,7 @@
 
   // "Divide money": the player shares the league fee equally with the others who have it on.
   function divideToggle(p) {
+    if (!divideOn()) return '<span class="pl-off"></span>';
     const on = C.dividesMoney(p);
     return `<button class="tog divide-tog ${on ? 'on' : ''} ${isAdmin() ? '' : 'ro'}" data-action="toggle-divide" data-id="${esc(p.id)}"
       ${isAdmin() ? '' : 'disabled'} aria-pressed="${on}" title="Divide the league fee equally with the others who have this on">${on ? 'On' : 'Off'}</button>`;
@@ -3796,6 +3805,7 @@
 
   // "Shirt": whether the player is on the shirt orders (picked for shirts, listed on the kit sizes).
   function shirtToggle(p) {
+    if (!shirtsOn()) return '<span class="pl-off"></span>';
     const on = C.inShirt(p);
     return `<button class="tog shirt-tog ${on ? 'on' : ''} ${isAdmin() ? '' : 'ro'}" data-action="toggle-shirt" data-id="${esc(p.id)}"
       ${isAdmin() ? '' : 'disabled'} aria-pressed="${on}" title="Include this player in the shirt orders">${on ? 'On' : 'Off'}</button>`;
@@ -4814,12 +4824,12 @@
 
     return `
       ${pageHead('Team', `${state.players.length} in the squad`, admin && state.players.length ? `<div class="share-row">
-          ${state.players.some(C.dividesMoney) ? '<button class="btn btn-ghost" data-action="divide-off-all">Turn off Divide money for everyone</button>' : ''}
+          ${divideOn() && state.players.some(C.dividesMoney) ? '<button class="btn btn-ghost" data-action="divide-off-all">Turn off Divide money for everyone</button>' : ''}
           <button class="btn btn-gold" data-action="share-squad">${IMAGE_ICON} Send squad list to management</button></div>` : '')}
       ${pastPlayersPanel()}
       <div class="players-layout">
         <section class="panel">
-          <div class="player-head"><span>Sr.</span><span>Name</span><span>Role</span><span>Tournament</span><span>Divide</span><span>Shirt</span></div>
+          <div class="player-head"><span>Sr.</span><span>Name</span><span>Role</span><span>Tournament</span><span>${divideOn() ? 'Divide' : ''}</span><span>${shirtsOn() ? 'Shirt' : ''}</span></div>
           ${list || emptyPlayers()}
         </section>
         ${admin ? `<section class="panel add-panel">
@@ -4884,6 +4894,10 @@
         <div class="pref">
           <span>Round shares up<small class="muted">Whole numbers, rounded up</small></span>
           <button class="switch ${s.roundUp ? 'on' : ''}" role="switch" aria-checked="${s.roundUp}" data-action="toggle-roundup" aria-label="Round shares up"><span></span></button>
+        </div>
+        <div class="pref">
+          <span>Shirts &amp; kit<small class="muted">Shirt orders, kit sizes, shirt money and the shirt maker. Off hides them everywhere.</small></span>
+          <button class="switch ${s.shirts ? 'on' : ''}" role="switch" aria-checked="${s.shirts}" data-action="toggle-shirts" aria-label="Shirts and kit"><span></span></button>
         </div>
         <div class="pref">
           <label for="pref-format">Match format<small class="muted">Overs and economy in the stats</small></label>
@@ -5005,7 +5019,7 @@ ${tabRows.map(r => {
             ${pick('me-style', 'Bowling type', 'bowlingStyle', BOWL_STYLES.map(s => [s, s || 'Not set']))}
           </div>
           <div class="settings-actions"><button class="btn btn-ghost" data-action="open-profile-form">Jersey name and number, and send to admin</button>
-            <button class="btn btn-ghost" data-action="open-kit-form">Shirt size</button></div>`
+            ${shirtsOn() ? '<button class="btn btn-ghost" data-action="open-kit-form">Shirt size</button>' : ''}</div>`
           : ''}
       </section>` : '';
 
@@ -5263,7 +5277,7 @@ ${tabRows.map(r => {
           <section class="panel">
             <div class="panel-head"><h3>Cricket profile</h3><p class="muted">Your teammates see this on your player card, and it updates the squad list.</p></div>
             <div class="pf">${profileFields(me, false)}</div>
-            <div class="settings-actions"><button class="btn btn-ghost" data-action="open-kit-form">Shirt size</button></div>
+            ${shirtsOn() ? '<div class="settings-actions"><button class="btn btn-ghost" data-action="open-kit-form">Shirt size</button></div>' : ''}
           </section>
         </div>
         <div class="pf-col">${birthdayPanel(true)}${squadBirthdaysPanel()}${passwordCard(false)}</div>
@@ -5899,10 +5913,10 @@ ${tabRows.map(r => {
         ${p.phone && !waNumber(p.phone) ? '<p class="field-hint">Not a valid mobile number, so reminders open the chat picker.</p>' : ''}
         <div class="form-row"><span>Tournament</span>
           <span class="tour-row">${tourToggle(p)}<small class="muted">${inTour ? 'Taking part · pays league fee for matches played' : 'Not taking part in the league'}</small></span></div>
-        <div class="form-row"><span>Divide money</span>
-          <span class="tour-row">${divideToggle(p)}<small class="muted">${C.dividesMoney(p) ? 'Shares the league fee equally with the others who divide' : 'League fee not divided to this player'}</small></span></div>
-        <div class="form-row"><span>Shirt order</span>
-          <span class="tour-row">${shirtToggle(p)}<small class="muted">${C.inShirt(p) ? 'On the shirt orders' : 'Left out of the shirt orders'}</small></span></div>
+        ${divideOn() ? `<div class="form-row"><span>Divide money</span>
+          <span class="tour-row">${divideToggle(p)}<small class="muted">${C.dividesMoney(p) ? 'Shares the league fee equally with the others who divide' : 'League fee not divided to this player'}</small></span></div>` : ''}
+        ${shirtsOn() ? `<div class="form-row"><span>Shirt order</span>
+          <span class="tour-row">${shirtToggle(p)}<small class="muted">${C.inShirt(p) ? 'On the shirt orders' : 'Left out of the shirt orders'}</small></span></div>` : ''}
       </div>` : `
       <dl class="kv"><dt>Role</dt><dd>${esc(p.role) || '—'}</dd>
         <dt>Tournament</dt><dd>${inTour ? 'Taking part' : 'Not taking part'}</dd></dl>`;
@@ -7220,6 +7234,12 @@ ${tabRows.map(r => {
       toast('All data cleared.');
     },
     'toggle-roundup'() { state.settings.roundUp = !state.settings.roundUp; commit(); },
+    'toggle-shirts'() {
+      if (!isAdmin()) return;
+      state.settings.shirts = !state.settings.shirts;
+      commit();
+      toast(state.settings.shirts ? 'Shirts & kit are back on.' : 'Shirts & kit are hidden everywhere.');
+    },
     'toggle-tournament'(el) {
       const p = findPlayer(el.dataset.id);
       if (!p || !isAdmin()) return;

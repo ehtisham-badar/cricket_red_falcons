@@ -57,6 +57,9 @@ public class LedgerService {
     private static final String ADMIN_SHOW_FIXTURES = "adminShowFixtures";
     /** The season's format: 5 balls an over (the Hundred, as Season 1 was) or 6 (T20). */
     static final String BALLS_PER_OVER = "ballsPerOver";
+    /** The shirt and kit features, and the Divide money option on Team: "false" turns them off (Season 2 has neither). */
+    static final String SHIRTS_ON = "shirtsOn";
+    static final String DIVIDE_ON = "divideOn";
     private static final int DEFAULT_BALLS_PER_OVER = 5;
     private static final Pattern CRICKSLAB_PAGE = Pattern.compile("https://(www\\.)?crickslab\\.com/[^\\s]{1,230}");
     private static final int DEFAULT_MATCH_COUNT = 5;
@@ -147,7 +150,8 @@ public class LedgerService {
                 p.jersey(), p.photoAt(), p.jerseyName(), "", "", "", p.divide(), p.shirt())).toList();
         SettingsDto s = full.settings();
         SettingsDto st = s == null ? null : new SettingsDto(s.currency(), s.maxPerMatch(), s.roundUp(), null, null, null, "own",
-                "admin", "admin", s.showNextMatch(), s.showFixtures(), s.adminShowFixtures(), s.ballsPerOver(), s.leagueUrl());
+                "admin", "admin", s.showNextMatch(), s.showFixtures(), s.adminShowFixtures(), s.ballsPerOver(), s.leagueUrl(),
+                s.shirts(), s.divide());
         TournamentDto t = full.tournament();
         TournamentDto tour = t == null ? null : new TournamentDto(t.name(), "", "", List.of(), t.matchCount());
         return new LedgerDto(full.app(), full.version(), full.savedAt(), ps, Map.of(), full.trainings(), Map.of(), tour, st,
@@ -241,7 +245,8 @@ public class LedgerService {
                 s.get("payBank"), s.get("payTitle"), s.get("payAccount"), s.getOrDefault(VIEWER_ACCESS, "all"),
                 s.getOrDefault(STATS_VISIBILITY, "admin"), s.getOrDefault(DAYS_VISIBILITY, "admin"),
                 !"false".equals(s.get(SHOW_NEXT_MATCH)), "true".equals(s.get(SHOW_FIXTURES)), !"false".equals(s.get(ADMIN_SHOW_FIXTURES)),
-                "6".equals(s.get(BALLS_PER_OVER)) ? 6 : DEFAULT_BALLS_PER_OVER, league.url());
+                "6".equals(s.get(BALLS_PER_OVER)) ? 6 : DEFAULT_BALLS_PER_OVER, league.url(),
+                !"false".equals(s.get(SHIRTS_ON)), !"false".equals(s.get(DIVIDE_ON)));
 
         return new LedgerDto("cricket-ledger", 3, Instant.now().toString(), playerDtos,
                 dayTotals(expenseMap), trainingDtos, expenseMap,
@@ -663,6 +668,8 @@ public class LedgerService {
                 settings.save(new Setting(BALLS_PER_OVER, s.ballsPerOver().toString()));
             }
             if (s.leagueUrl() != null) setLeagueUrl(s.leagueUrl());
+            if (s.shirts() != null) settings.save(new Setting(SHIRTS_ON, s.shirts().toString()));
+            if (s.divide() != null) settings.save(new Setting(DIVIDE_ON, s.divide().toString()));
             List<String> pay = Arrays.asList(s.payBank(), s.payTitle(), s.payAccount());
             for (int i = 0; i < PAY_KEYS.size(); i++) {
                 if (pay.get(i) != null) settings.save(new Setting(PAY_KEYS.get(i), clip(pay.get(i), 60)));

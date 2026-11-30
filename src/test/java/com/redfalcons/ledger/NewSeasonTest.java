@@ -54,7 +54,7 @@ class NewSeasonTest {
         String admin = send("POST", "/api/login", "{\"name\":\"test-key\"}", null).body().replaceAll(".*\"token\":\"([0-9a-f]+)\".*", "$1");
         assertThat(send("PUT", "/api/ledger", SEASON_1, admin).statusCode()).isEqualTo(200);
         // Season 1 had no format setting: it was the Hundred, 5 balls an over.
-        assertThat(send("GET", "/api/ledger", null, admin).body()).contains("\"ballsPerOver\":5");
+        assertThat(send("GET", "/api/ledger", null, admin).body()).contains("\"ballsPerOver\":5").contains("\"shirts\":true").contains("\"divide\":true");
         PlayerLogins logins = new PlayerLogins(port, "test-key");
         String rizwan = logins.token("p2");
 
@@ -69,7 +69,7 @@ class NewSeasonTest {
         String page = "https://crickslab.com/match-central/tournament-details/99999/hpl-season-2/abc/overview";
         HttpResponse<String> started = send("POST", "/api/seasons/new", start.formatted(page), admin);
         assertThat(started.statusCode()).isEqualTo(200);
-        assertThat(started.body()).contains("\"name\":\"HPL - Season 2\"").contains("\"ballsPerOver\":6").contains("\"leagueUrl\":\"" + page + "\"")
+        assertThat(started.body()).contains("\"name\":\"HPL - Season 2\"").contains("\"ballsPerOver\":6").contains("\"shirts\":false").contains("\"divide\":false").contains("\"leagueUrl\":\"" + page + "\"")
                 .contains("Babar").doesNotContain("Rizwan").contains("\"matches\":[]").contains("\"stats\":{}").contains("\"matchCount\":7")
                 .contains("\"fee\":\"85000\"").contains("\"advance\":\"8000\"");
         // Season 2 starts without any of Season 1's money: no payments carried over.
@@ -83,6 +83,11 @@ class NewSeasonTest {
         assertThat(seasons).contains("\"name\":\"HPL - Season 1\"");
         String id = seasons.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
         String season1 = send("GET", "/api/seasons/" + id, null, admin).body();
+        // Season 1 keeps its shirts and Divide money.
+        assertThat(season1).contains("\"shirts\":true").contains("\"divide\":true");
+        // The admin can switch shirts back on for Season 2.
+        assertThat(send("PUT", "/api/ledger", "{\"players\":[{\"id\":\"p1\",\"name\":\"Babar\",\"att\":{}}],\"settings\":{\"shirts\":true}}", admin).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/ledger", null, admin).body()).contains("\"shirts\":true").contains("\"divide\":false");
         assertThat(season1).contains("Rizwan").contains("03001234567").contains("\"ballsPerOver\":5").contains("\"id\":\"m1\"").contains("\"wickets\":2");
         assertThat(send("GET", "/api/seasons/" + id + "/league", null, admin).body()).contains("\"available\":false");
 
