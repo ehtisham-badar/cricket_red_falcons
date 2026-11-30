@@ -74,7 +74,8 @@
   let archive = null;                         // { id, name, archivedAt } while an archived season is open
   let liveState = null;                       // the live ledger, kept while an archive is open
   let seasons = null;
-  let seasonDraft = null;                     // name typed for the next archive                         // archived seasons list (null until loaded)                    // Stats tab: 'league' or a match id                        // unsent text in the Add players box
+  let seasonDraft = null;
+  let leagueDraft = null;                     // the admin's unsaved Crickslab tournament link                     // name typed for the next archive                         // archived seasons list (null until loaded)                    // Stats tab: 'league' or a match id                        // unsent text in the Add players box
 
   const $ = sel => document.querySelector(sel);
 
@@ -380,7 +381,9 @@
   // A player signed in with their email; the server knows which squad player they are from that sign-in.
   const isUser = () => !!(session && session.user && session.userToken);
   // A guest: an account the admin hasn't linked to a squad player. It sees the Tournament and its own Profile only.
-  const isGuest = () => isUser() && !session.playerId;
+  // In an archived season a player from that season who isn't in the current squad is themselves again.
+  const pastMe = () => !!(archive && state && session.pastPlayerId && state.players.some(p => p.id === session.pastPlayerId));
+  const isGuest = () => isUser() && !session.playerId && !pastMe();
   const canPickXi = d => !!d && d.type === 'match' && (isAdmin() || (isManager() && !d.finished));
   // Plain viewers see a match only once the admin has finished it. A manager also sees open matches (they
   // set the XI there); test matches are the admin's alone.
@@ -543,7 +546,9 @@
         daysVisibility: s.daysVisibility === 'all' ? 'all' : 'admin',
         showNextMatch: s.showNextMatch !== false,
         showFixtures: s.showFixtures === true,
-        adminShowFixtures: s.adminShowFixtures !== false
+        adminShowFixtures: s.adminShowFixtures !== false,
+        ballsPerOver: s.ballsPerOver === 6 ? 6 : 5,
+        leagueUrl: s.leagueUrl || ''
       }
     };
   }
@@ -692,7 +697,20 @@
 
   async function loadSeasons() {
     try { seasons = await api('GET', '/api/seasons'); } catch { seasons = seasons || []; }
-    if (tab === 'settings') render();
+    render();
+  }
+
+  // The live season's name: its tournament's (e.g. "HPL - Season 2").
+  const liveSeasonName = () => ((liveState || state).tournament.name || '').trim() || 'Current season';
+
+  // The Tournament tab follows the season on screen: forget the other season's league, squads and scorecards.
+  function resetLeague() {
+    statsAll = false;
+    hpl = null;
+    hplSquads = null;
+    scorecardReport = [];
+    Object.keys(hplCards).forEach(k => delete hplCards[k]);
+    loadHpl();
   }
 
   // Saves the live ledger as a season; saves pending edits first so the copy is up to date.
@@ -711,9 +729,9 @@
       if (!archive) liveState = state;
       archive = info;
       state = data;
-      tab = 'summary';
       statsSel = 'league';
       sheet = null;
+      resetLeague();
       render();
       animateView();
       window.scrollTo({ top: 0 });
@@ -726,9 +744,11 @@
     archive = null;
     state = liveState || state;
     liveState = null;
-    tab = 'settings';
     sheet = null;
+    statsSel = 'league';
+    resetLeague();
     render();
+    animateView();
     try { state = await fetchLedger(); render(); } catch { /* keep what we had */ }
   }
 
@@ -736,9 +756,175 @@
     if (!archive) return '';
     return `<div class="archive-bar">
       ${icon('<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>', 20)}
-      <span><strong>${esc(archive.name)}</strong><small>Archived season · ${esc(formatDate(localDay(archive.archivedAt)))} · read-only</small></span>
-      <button class="btn btn-gold" data-action="leave-season">Back to current season</button>
+      <span><strong>${esc(archive.name)}</strong><small>Past season · ended ${esc(formatDate(localDay(archive.archivedAt)))} · read-only</small></span>
+      <button class="btn btn-gold" data-action="leave-season">Back to ${esc(liveSeasonName())}</button>
     </div>`;
+  }
+
+  // The season picker (the trophy chip in the top bar): the current season and every past one.
+  function sheetSeasons() {
+    const row = (id, name, sub, on) => `<li><button class="season-opt ${on ? 'on' : ''}" data-action="${id ? 'open-season' : 'leave-season'}" ${id ? `data-id="${esc(id)}"` : ''} ${on ? 'aria-current="true"' : ''}>
+        <span class="season-icon">${icon('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', 18)}</span>
+        <span class="season-text"><strong>${esc(name)}</strong><small>${sub}</small></span>
+        ${on ? `<span class="season-on">${icon('<path d="M20 6 9 17l-5-5"/>', 16)}</span>` : ''}</button></li>`;
+    return `<header class="sheet-head">
+        <div><span class="day-kind">Seasons</span><h2>Pick a season</h2>
+          <p class="muted">Past seasons open read-only: the tournament, matches, stats and your own record as they were.</p></div>
+        <button class="icon-btn" data-action="close-sheet" aria-label="Close">${X_ICON}</button>
+      </header>
+      <div class="sheet-body"><ul class="season-picker">
+        ${row(null, liveSeasonName(), 'Current season', !archive)}
+        ${(seasons || []).map(x => row(x.id, x.name, `Ended ${esc(formatDate(localDay(x.archivedAt)))}`, !!archive && archive.id === x.id)).join('')}
+      </ul></div>`;
+  }
+
+  // ---------- starting a new season (admin) ----------
+  let nsForm = null;   // { archiveName, name, ballsPerOver, leagueUrl, keep: Set, busy, err }
+
+  // "HPL - Season 1" → "HPL - Season 2"; anything else gets a blank to fill in.
+  function nextSeasonName(name) {
+    const m = /^(.*?)(\d+)\s*$/.exec(name || '');
+    return m ? m[1] + (+m[2] + 1) : '';
+  }
+
+  function openNewSeason() {
+    const now = (state.tournament.name || '').trim();
+    const archiveName = /season\s*\d+\s*$/i.test(now) ? now : 'HPL - Season 1';
+    // Season 2's numbers from the HPL poster: PKR 85,000 a team, about Rs 8,000 a head.
+    const two = /season\s*0?2$/i.test(nextSeasonName(archiveName));
+    nsForm = { archiveName, name: nextSeasonName(archiveName), ballsPerOver: 6, leagueUrl: '', fee: two ? '85000' : '', advance: two ? '8000' : '',
+      keep: new Set(), busy: false, err: '' };
+    sheet = { type: 'new-season' };
+    render();
+  }
+
+  const CRICKSLAB_PAGE = /^https:\/\/(www\.)?crickslab\.com\/\S{1,230}$/;
+
+  function sheetNewSeason() {
+    if (!nsForm) return '';
+    const f = nsForm;
+    const n = f.keep.size;
+    const fmtOpt = (v, title, sub) => `<button type="button" class="size-opt ${f.ballsPerOver === v ? 'on' : ''}" role="radio" aria-checked="${f.ballsPerOver === v}" data-action="ns-format" data-v="${v}">
+        <strong>${title}</strong><small>${sub}</small></button>`;
+    return `<header class="sheet-head">
+        <div><span class="day-kind">New season</span><h2>Start ${esc(f.name.trim() || 'the next season')}</h2>
+          <p class="muted">${esc(liveSeasonName())} is kept in full under Seasons. Everyone can still open it and see its tournament, matches, stats and their own record.</p></div>
+        <button class="icon-btn" data-action="close-sheet" aria-label="Close">${X_ICON}</button>
+      </header>
+      <div class="sheet-body pf ns">
+        <div class="form-grid">
+          <label><span>Keep the current season as</span><input class="field" type="text" maxlength="120" value="${esc(f.archiveName)}" data-input="ns-archiveName" data-focus="ns-archive" autocomplete="off"></label>
+          <label><span>New season’s name</span><input class="field" type="text" maxlength="80" value="${esc(f.name)}" placeholder="e.g. HPL - Season 2" data-input="ns-name" data-focus="ns-name" autocomplete="off"></label>
+        </div>
+        <h3 class="sub">Match format</h3>
+        <div class="size-grid ns-format" role="radiogroup" aria-label="Match format">
+          ${fmtOpt(6, 'T20', '20 overs · 6 balls an over')}${fmtOpt(5, 'The Hundred', '100 balls · 5 balls an over')}
+        </div>
+        <div class="form-grid">
+          <label><span>League fee (per team)</span><input class="field" type="text" inputmode="numeric" value="${esc(f.fee)}" placeholder="e.g. 85000" data-input="ns-fee" data-focus="ns-fee" autocomplete="off"></label>
+          <label><span>Each player pays up front</span><input class="field" type="text" inputmode="numeric" value="${esc(f.advance)}" placeholder="e.g. 8000" data-input="ns-advance" data-focus="ns-advance" autocomplete="off"></label>
+        </div>
+        <label class="ns-url"><span>Tournament page on Crickslab <small class="muted">optional, you can add it later in Settings</small></span>
+          <input class="field" type="url" value="${esc(f.leagueUrl)}" placeholder="https://crickslab.com/match-central/tournament-details/…" data-input="ns-leagueUrl" data-focus="ns-url" autocomplete="off"></label>
+        <h3 class="sub">Who’s available for ${esc(f.name.trim() || 'the new season')}? <span class="muted">${n} of ${state.players.length}</span></h3>
+        <p class="muted">Ticked players carry on with their profiles and photos. The rest stay in ${esc(f.archiveName.trim() || 'the past season')} and you can add them back any time from Team → Previous squad members.</p>
+        <div class="ns-all"><button class="btn btn-ghost small" data-action="ns-all">Select all</button><button class="btn btn-ghost small" data-action="ns-none">Clear</button></div>
+        <ul class="ns-list">${state.players.map(p => `<li><label class="ns-pick ${f.keep.has(p.id) ? 'on' : ''}">
+            <input type="checkbox" ${f.keep.has(p.id) ? 'checked' : ''} data-action="ns-keep" data-id="${esc(p.id)}">${avatar(p, 30)}
+            <span><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'}</small></span></label></li>`).join('')}</ul>
+        ${(() => {
+          const carry = carryOver(f.keep);
+          const ids = Object.keys(carry);
+          return ids.length ? `<div class="ns-clears ns-carry"><strong>Pay back carried into ${esc(f.name.trim() || 'the new season')}</strong>
+            <small>The team owes these ticked players money from ${esc(f.archiveName.trim() || 'this season')}. It goes in as their first payment, so it comes off their share.</small>
+            <ul>${ids.map(id => `<li><span>${esc(findPlayer(id).name)}</span><strong>${fmt(+carry[id])}</strong></li>`).join('')}</ul></div>` : '';
+        })()}
+        <div class="ns-clears"><strong>Starts empty</strong><small>Attendance, payments, expenses, matches, Playing XIs, stats, orders and payments to management. Trainings start again at Training 1.${/season\s*0?2$/i.test(f.name.trim()) ? ' A pinned welcome post with the HPL poster and the squad goes up on News.' : ''}</small></div>
+        ${f.err ? `<p class="login-error">${esc(f.err)}</p>` : ''}
+        <button class="btn btn-gold btn-block" data-action="ns-start" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Starting…' : `Keep ${esc(f.archiveName.trim() || 'this season')} &amp; start ${esc(f.name.trim() || 'the new season')}`}</button>
+      </div>`;
+  }
+
+  // What the team owes each ticked player now (their pay back), carried into the new season as a payment.
+  function carryOver(keep) {
+    const stats = C.allStats(state), tour = C.tournamentStats(state, stats);
+    const out = {};
+    state.players.filter(p => keep.has(p.id)).forEach(p => {
+      const net = C.playerCalc(state, p, stats, fmt, tour).net;
+      if (net > 0) out[p.id] = String(C.round2(net));
+    });
+    return out;
+  }
+
+  async function startNewSeason() {
+    const f = nsForm;
+    if (!f || f.busy) return;
+    f.err = !f.name.trim() ? 'Give the new season a name.'
+      : f.leagueUrl.trim() && !CRICKSLAB_PAGE.test(f.leagueUrl.trim()) ? 'Paste the tournament’s page link from crickslab.com, or leave it empty.'
+      : !f.keep.size ? 'Tick at least one player who carries on (you can add more later).' : '';
+    if (f.err) { render(); return; }
+    const ok = await confirmDialog(`Start ${f.name.trim()}?`, `${f.archiveName.trim() || 'This season'} is kept under Seasons, then the ledger starts empty for ${f.name.trim()} with ${f.keep.size} player${f.keep.size === 1 ? '' : 's'}.`, 'Start new season');
+    if (!ok) return;
+    f.busy = true;
+    render();
+    try {
+      if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
+      const d = await api('POST', '/api/seasons/new', { archiveName: f.archiveName.trim(), name: f.name.trim(), ballsPerOver: f.ballsPerOver,
+        leagueUrl: f.leagueUrl.trim(), keep: [...f.keep], fee: cleanNumber(f.fee), advance: cleanNumber(f.advance), carry: carryOver(f.keep) });
+      state = normalize(d);
+      nsForm = null;
+      sheet = null;
+      pastPlayers = null;
+      tab = 'summary';
+      resetLeague();
+      await loadSeasons();
+      animateView();
+      toast(`${state.tournament.name} has started. ${f.archiveName.trim()} is under Seasons.`);
+    } catch (e) {
+      f.busy = false;
+      f.err = e.message || 'Could not start the new season. Nothing was changed.';
+      render();
+    }
+  }
+
+  // ---------- previous squad members (admin): players of past seasons who aren't in this squad ----------
+  let pastPlayers = null;     // [{ player, seasons: [names] }] from the server; null until loaded
+  let pastLoading = false;
+
+  async function loadPastPlayers() {
+    if (pastLoading) return;
+    pastLoading = true;
+    try { pastPlayers = await api('GET', '/api/seasons/past-players'); } catch { pastPlayers = pastPlayers || []; }
+    pastLoading = false;
+    if (tab === 'players') render();
+  }
+
+  function pastPlayersPanel() {
+    if (!isAdmin() || !(seasons || []).length) return '';
+    if (pastPlayers === null) { loadPastPlayers(); return ''; }
+    const ids = new Set(state.players.map(p => p.id));
+    const list = pastPlayers.filter(x => !ids.has(x.player.id));
+    return `<section class="panel past-panel">
+      <div class="panel-head"><h3>Previous squad members <span class="muted">${list.length}</span></h3>
+        <p class="muted">Players from past seasons who aren’t in this squad. Add the ones who are available; their profile, photo and sign-in come back with them.</p></div>
+      ${list.length ? `<ul class="past-list">${list.map(x => {
+        const p = normalize({ players: [x.player] }).players[0];
+        return `<li>${avatar(p, 34)}<span class="season-text"><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'} · ${x.seasons.map(esc).join(', ')}</small></span>
+          <button class="btn btn-ghost small" data-action="past-add" data-id="${esc(p.id)}">Add to squad</button></li>`;
+      }).join('')}</ul>${list.length > 1 ? '<button class="btn btn-ghost btn-block" data-action="past-add-all">Add all of them</button>' : ''}`
+        : '<p class="muted season-empty">Everyone from past seasons is in this squad.</p>'}
+    </section>`;
+  }
+
+  function addPastPlayers(ids) {
+    const want = new Set(ids);
+    const have = new Set(state.players.map(p => p.id));
+    const back = (pastPlayers || []).filter(x => want.has(x.player.id) && !have.has(x.player.id))
+      .map(x => ({ ...normalize({ players: [x.player] }).players[0], att: {}, payments: [], divide: false }));
+    if (!back.length) return;
+    state.players.push(...back);
+    commit();
+    toast(back.length === 1 ? `${back[0].name} is back in the squad.` : `${back.length} players are back in the squad.`);
   }
 
   function seasonPanel() {
@@ -863,8 +1049,15 @@
   let hplRefreshing = false;
   let scorecardReport = [];                   // admin: what the last refresh did with our match scorecards
 
+  // The league of the season on screen: the live one, or an archived season's copy.
+  const leaguePath = path => archive ? `/api/seasons/${encodeURIComponent(archive.id)}${path}` : `/api/hpl${path}`;
+
   async function loadHpl() {
-    try { hpl = await api('GET', '/api/hpl'); } catch { hpl = hpl || { available: false }; }
+    const want = archive && archive.id;
+    let got;
+    try { got = await api('GET', archive ? leaguePath('/league') : '/api/hpl'); } catch { got = hpl || { available: false }; }
+    if ((archive && archive.id) !== want) return; // switched season meanwhile
+    hpl = got;
     // The admin also sees what the last refresh did with the match scorecards, even after a reload.
     if (isAdmin() && !scorecardReport.length) {
       try { const r = await api('GET', '/api/hpl/scorecards'); scorecardReport = r.report || []; } catch { /* keep what we have */ }
@@ -930,7 +1123,7 @@
     const ago = hpl.updatedAt ? Math.max(0, Math.round((Date.now() - new Date(hpl.updatedAt)) / 60000)) : null;
     return `<section class="panel hpl">
       <div class="hpl-head">
-        <span class="hpl-title">${hpl.logo ? `<img class="hpl-logo big" src="${esc(hpl.logo)}" alt="">` : ''}<span><span class="day-kind">HPL live</span><h3>${esc(hpl.title)}</h3></span></span>
+        <span class="hpl-title">${hpl.logo ? `<img class="hpl-logo big" src="${esc(hpl.logo)}" alt="">` : ''}<span><span class="day-kind">${archive ? esc(archive.name) : 'HPL live'}</span><h3>${esc(hpl.title)}</h3></span></span>
         <div class="hpl-controls">
           ${only ? '' : `<div class="seg hpl-seg">${seg}</div>`}
           ${isAdmin() ? `<button class="icon-btn hpl-refresh ${hplRefreshing ? 'spinning' : ''}" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}
@@ -993,7 +1186,7 @@
   async function loadHplCard(id) {
     if (hplCards[id] && (hplCards[id].loading || (hplCards[id].available && hplCards[id].finished))) return;
     hplCards[id] = { loading: true };
-    try { hplCards[id] = await api('GET', `/api/hpl/matches/${encodeURIComponent(id)}/scorecard`); }
+    try { hplCards[id] = await api('GET', archive ? leaguePath(`/scorecards/${encodeURIComponent(id)}`) : `/api/hpl/matches/${encodeURIComponent(id)}/scorecard`); }
     catch (e) { hplCards[id] = { available: false, message: 'Couldn’t load the scorecard. Try again in a minute.' }; }
     if (sheet && sheet.type === 'hpl-match' && String(sheet.id) === String(id)) render();
   }
@@ -1004,7 +1197,9 @@
         <small>You’re signed in as a guest: follow the league here and make your profile. If you play for Red Falcons, the admin will link your account to the squad.</small></div></section>` : '';
     const head = guestNote + pageHead('Tournament', hpl && hpl.available ? `${esc(hpl.title)} · every fixture and result, with full scorecards` : 'Fixtures, results and scorecards from Crickslab');
     if (hpl === null) { loadHpl(); return `${head}<section class="panel"><p class="muted">Loading the league…</p></section>`; }
-    if (!hpl.available) return `${head}<section class="panel"><p class="muted">The league isn’t available right now.</p></section>`;
+    if (!hpl.available) return `${head}<section class="panel"><p class="muted">${archive ? 'No tournament table was kept for this season.'
+      : !state.settings.leagueUrl ? (isAdmin() ? 'Add this season’s tournament page from Crickslab in Settings → Preferences, and the table, fixtures and scorecards appear here.' : 'The tournament table appears here once the league starts.')
+      : 'The league isn’t available right now.'}</p></section>`;
     const seg = `<div class="seg tour-seg">${[['fixtures', 'Fixtures'], ['table', 'Table'], ['leaders', 'Leaders']].map(([id, label]) =>
       `<button class="seg-btn ${tourView === id ? 'on' : ''}" data-action="tour-view" data-id="${id}">${label}</button>`).join('')}</div>`;
     if (tourView !== 'fixtures') return head + seg + hplPanel(tourView === 'table' ? 'table' : 'leaders');
@@ -1120,7 +1315,7 @@
   let squadDraft = null;                      // the admin's text while editing the open team's squad
 
   async function loadSquads() {
-    try { hplSquads = await api('GET', '/api/hpl/squads'); } catch { hplSquads = hplSquads || []; }
+    try { hplSquads = await api('GET', leaguePath('/squads')); } catch { hplSquads = hplSquads || []; }
     if (sheet && sheet.type === 'hpl-team') render();
   }
 
@@ -1275,6 +1470,7 @@
         </span>` : ''}
       </header>
       ${newsPlayer(n) ? `<div class="news-photo">${avatar(newsPlayer(n), 120)}</div>` : ''}
+      ${n.image ? `<a class="news-image" href="${esc(n.image)}" target="_blank" rel="noopener"><img src="${esc(n.image)}" alt="" loading="lazy"></a>` : ''}
       <h3 class="news-title">${esc(n.title)}</h3>
       <div class="news-body">${newsBody(n.body)}</div>
       <div class="news-share"><button class="btn btn-whatsapp small" data-action="news-share" data-id="${esc(n.id)}">${WA_ICON} Share as image</button></div>
@@ -1957,7 +2153,7 @@
         }
         return;
       }
-      session = { ...session, name: acctMe.name, email: acctMe.email, playerId: acctMe.playerId };
+      session = { ...session, name: acctMe.name, email: acctMe.email, playerId: acctMe.playerId, pastPlayerId: acctMe.pastPlayerId || '' };
       saveSession(session);
       // Biometric sign-in turned off elsewhere (or by a password reset): this device forgets it too.
       const mine = readStore(PASSKEY_KEY);
@@ -2064,6 +2260,7 @@
 
   function render() {
     if (!state) return;
+    C.setBallsPerOver(state.settings.ballsPerOver);
     const scroll = scrollState();
     const active = document.activeElement;
     const focusKey = active && active.dataset ? active.dataset.focus : null;
@@ -2097,6 +2294,12 @@
       const openPolls = engage ? engage.polls.filter(x => !x.closed).length : 0;
       return `<div class="seg-tabs" role="tablist">${open.map(id => `<button class="seg-btn ${id === tab ? 'on' : ''}" role="tab" aria-selected="${id === tab}" data-action="tab" data-tab="${id}">${SEG_LABEL[id]}${id === 'polls' && openPolls ? ` <span>${openPolls}</span>` : ''}</button>`).join('')}</div>`;
     };
+    const chip = $('#season-chip');
+    if (chip) {
+      chip.hidden = !(seasons || []).length;
+      chip.innerHTML = `${icon('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', 14)}<span>${esc(archive ? archive.name : liveSeasonName())}</span>${icon('<path d="m6 9 6 6 6-6"/>', 14)}`;
+      chip.classList.toggle('past', !!archive);
+    }
     $('#who-badge').innerHTML = isAdmin()
       ? `<span class="badge badge-admin">${icon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>', 14)} Admin</span>`
       : isUser() ? `<span class="badge badge-view">${icon(PERSON_ICON, 14)} ${esc(session.name)}</span>`
@@ -2406,7 +2609,7 @@
   // The player this viewer is: their own pick, else a unique match on full name or first name.
   function myPlayer() {
     if (realAdmin()) return null;
-    if (isUser()) return findPlayer(session.playerId) || null;
+    if (isUser()) return findPlayer(session.playerId) || (pastMe() ? findPlayer(session.pastPlayerId) : null) || null;
     const chosen = readStore(ME_KEY);
     if (chosen === NOT_ME) return null;
     if (chosen && findPlayer(chosen)) return findPlayer(chosen);
@@ -2730,7 +2933,7 @@
     const matchRow = C.matches(state).find(x => x.id === src.id);
     const ex = extrasOfMatch(matchRow);
     // Wickets at the same score go in the order they fell: "1.0" before "1.2".
-    const ballOf = o => { const m = /^(\d+)(?:\.(\d))?$/.exec(String(o || '').trim()); return m ? +m[1] * C.BALLS_PER_OVER + (+m[2] || 0) : Infinity; };
+    const ballOf = o => { const m = /^(\d+)(?:\.(\d))?$/.exec(String(o || '').trim()); return m ? +m[1] * C.ballsPerOver() + (+m[2] || 0) : Infinity; };
     const fall = batters.filter(r => r.e.out && r.e.fowScore != null).sort((a, b) => a.e.fowScore - b.e.fowScore || ballOf(a.e.fowOver) - ballOf(b.e.fowOver))
       .map((r, i) => `${i + 1}-${r.e.fowScore} (${esc(r.p.name)}${r.e.fowOver ? `, ${esc(r.e.fowOver)} ov` : ''})`);
     const batRows = batters.map(r => `<tr><td class="sc-name"><strong>${name(r.p)}</strong><small>${esc(dismissalText(r.e))}</small></td>
@@ -3591,7 +3794,68 @@
   const SR = (runs, balls) => { const v = C.strikeRate(runs, balls); return v == null ? '—' : v.toFixed(2); };
   const ECON = (runs, balls) => { const v = C.economy(runs, balls); return v == null ? '—' : v.toFixed(2); };
 
+  // Which seasons' stats are on screen: the open season (live or archived), or every season added up.
+  let statsAll = false;
+  const seasonData = {};                      // archived season id -> its ledger (for the all-seasons totals)
+
+  function seasonSeg() {
+    if (!(seasons || []).length) return '';
+    const btn = (on, action, id, label) => `<button class="seg-btn ${on ? 'on' : ''}" data-action="${action}" ${id ? `data-id="${esc(id)}"` : ''}>${esc(label)}</button>`;
+    return `<div class="seg st-seasons" role="tablist" aria-label="Season">
+      ${btn(!statsAll && !archive, 'stats-season', '', liveSeasonName())}
+      ${seasons.map(x => btn(!statsAll && !!archive && archive.id === x.id, 'stats-season', x.id, x.name)).join('')}
+      ${btn(statsAll, 'stats-all', '', 'All seasons')}
+    </div>`;
+  }
+
+  // Every season's totals per player, added up. Overs differ between seasons (5 or 6 balls), so bowling is
+  // counted in balls and the economy uses each season's own overs.
+  function combinedStats() {
+    const ledgers = [liveState || state, ...(seasons || []).map(x => seasonData[x.id])];
+    const missing = (seasons || []).filter(x => !seasonData[x.id]);
+    if (missing.length) { loadSeasonData(missing.map(x => x.id)); return null; }
+    const sum = ['matches', 'innings', 'outs', 'runs', 'balls', 'ones', 'twos', 'threes', 'fours', 'sixes', 'bowlBalls', 'bowlRuns',
+      'conceded', 'wides', 'noBalls', 'wickets', 'catches', 'drops', 'misfields', 'goodFielding'];
+    const byId = {};
+    ledgers.forEach(d => {
+      const bpo = d.settings.ballsPerOver;
+      C.setBallsPerOver(bpo);
+      C.leagueStats(d, statsMatchVisible).filter(t => t.matches > 0).forEach(t => {
+        const now = findPlayer(t.player.id);
+        const c = byId[t.player.id] || (byId[t.player.id] = { player: now || t.player, seasons: 0, overs: 0, high: null, best: null,
+          ...Object.fromEntries(sum.map(k => [k, 0])) });
+        c.seasons += 1;
+        sum.forEach(k => { c[k] += t[k]; });
+        c.overs += t.bowlBalls / bpo;
+        if (t.high && (!c.high || t.high.runs > c.high.runs || (t.high.runs === c.high.runs && !t.high.out && c.high.out))) c.high = t.high;
+        if (t.best && (!c.best || t.best.wickets > c.best.wickets || (t.best.wickets === c.best.wickets && t.best.runs < c.best.runs))) c.best = t.best;
+      });
+    });
+    C.setBallsPerOver(state.settings.ballsPerOver);
+    return Object.values(byId).map(c => ({ ...c, strikeRate: C.strikeRate(c.runs, c.balls),
+      average: c.outs > 0 ? C.round2(c.runs / c.outs) : null, economy: c.overs > 0 ? C.round2(c.conceded / c.overs) : null }));
+  }
+
+  let seasonDataLoading = false;
+  async function loadSeasonData(ids) {
+    if (seasonDataLoading) return;
+    seasonDataLoading = true;
+    await Promise.all(ids.map(async id => {
+      if (archive && archive.id === id) { seasonData[id] = state; return; }
+      try { seasonData[id] = normalize(await api('GET', '/api/seasons/' + encodeURIComponent(id))); }
+      catch { seasonData[id] = normalize({ players: [], matches: [] }); }
+    }));
+    seasonDataLoading = false;
+    if (tab === 'stats') render();
+  }
+
   function viewStats() {
+    if (statsAll) {
+      const all = combinedStats();
+      const n = (seasons || []).length + 1;
+      return `<div class="cb cb-stats">${pageHead('Stats', `All ${n} seasons added up. Bowling is counted in balls, since Season 1 had 5-ball overs.`)}
+        ${seasonSeg()}${all === null ? '<p class="muted">Loading every season…</p>' : leagueStatsView(all.filter(t => t.matches > 0))}</div>`;
+    }
     const ms = C.matches(state).filter(statsMatchVisible);
     if (statsSel !== 'league' && !ms.some(m => m.id === statsSel)) statsSel = 'league';
     const seg = `<div class="seg" role="tablist" aria-label="Stats view">
@@ -3599,9 +3863,9 @@
       ${ms.map(m => `<button class="seg-btn ${statsSel === m.id ? 'on' : ''}" data-action="stats-sel" data-id="${esc(m.id)}">${m.label}${m.date ? `<small>${esc(formatDate(m.date).replace(/ \d{4}$/, ''))}</small>` : ''}</button>`).join('')}
     </div>`;
     const body = statsSel === 'league' ? leagueStatsView() : matchStatsView(ms.find(m => m.id === statsSel));
-    const sub = 'The Hundred: 5-ball overs, 20 overs an innings.' + (isAdmin() ? (state.settings.statsVisibility === 'all' ? ' Players can see these too.' : ' Only you can see these — change it in Settings.') : '');
+    const sub = (state.settings.ballsPerOver === 6 ? 'T20: 6-ball overs, 20 overs an innings.' : 'The Hundred: 5-ball overs, 20 overs an innings.') + (isAdmin() ? (state.settings.statsVisibility === 'all' ? ' Players can see these too.' : ' Only you can see these — change it in Settings.') : '');
     return `<div class="cb cb-stats">${pageHead('Stats', sub)}
-      ${seg}${body}</div>`;
+      ${seasonSeg()}${seg}${body}</div>`;
   }
 
   function stepper(m, pid, key, label, value) {
@@ -3753,8 +4017,9 @@
     </section>`;
   }
 
-  function leagueStatsView() {
-    const all = C.leagueStats(state, statsMatchVisible).filter(t => t.matches > 0);
+  // The season's totals; {@code combined}: every season's, added up (see combinedStats).
+  function leagueStatsView(combined) {
+    const all = combined || C.leagueStats(state, statsMatchVisible).filter(t => t.matches > 0);
     if (!all.length) {
       return `<div class="empty st-empty"><p>No stats yet. Pick a match above and add them as you play — the season totals build up here.</p></div>`;
     }
@@ -3766,7 +4031,7 @@
       { label: 'Most catches', x: top(all, 'catches', t => `${t.catches}`) },
       { label: 'Best strike rate', note: 'min 20 balls', x: top(srList, 'strikeRate', t => SR(t.runs, t.balls)) }
     ];
-    const name = t => `<td class="st-name"><button class="pl-name" data-action="open-profile" data-id="${esc(t.player.id)}">${esc(t.player.name)}</button></td>`;
+    const name = t => `<td class="st-name">${!combined || findPlayer(t.player.id) ? `<button class="pl-name" data-action="open-profile" data-id="${esc(t.player.id)}">${esc(t.player.name)}</button>` : esc(t.player.name)}${combined ? `<small class="st-seasons-n">${t.seasons} season${t.seasons === 1 ? '' : 's'}</small>` : ''}</td>`;
     const batting = all.filter(t => t.innings > 0).sort((a, b) => b.runs - a.runs || (b.strikeRate || 0) - (a.strikeRate || 0));
     const bowling = all.filter(t => t.bowlBalls > 0 || t.conceded > 0).sort((a, b) => b.wickets - a.wickets || (a.economy || 99) - (b.economy || 99));
     const fielding = all.filter(t => t.catches + t.drops + t.misfields + t.goodFielding > 0).sort((a, b) => b.catches - a.catches || a.drops - b.drops);
@@ -3775,17 +4040,17 @@
       ${rows.length ? `<div class="table-wrap"><table class="sheet-table"><thead><tr>${head.map((h, i) => `<th ${i === 0 ? 'class="st-name"' : ''}>${h}</th>`).join('')}</tr></thead>
         <tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">Nothing yet.</p>'}
     </section>`;
-    const tests = state.matches.filter(m => m.test && statsMatchVisible(m)).length;
+    const tests = combined ? 0 : state.matches.filter(m => m.test && statsMatchVisible(m)).length;
     return `${tests ? `<p class="test-note">These totals include ${tests} generated test match${tests === 1 ? '' : 'es'}. Delete them from the Days tab when you are done trying things out.</p>` : ''}
-      ${awardsPanel()}
+      ${combined ? '' : awardsPanel()}
       <div class="st-leaders">${leaders.map(l => `<div class="stat ${l.x ? 'pos' : ''}"><span>${l.label}</span>
         <strong>${l.x ? l.x.v : '—'}</strong><small>${l.x ? esc(l.x.t.player.name) : (l.note || 'No one yet')}</small></div>`).join('')}</div>
       ${table('Batting', ['Player', 'M', 'Inns', 'Runs', 'Balls', 'SR', 'HS', 'Avg', '4s', '6s', '1s', '2s', '3s'], batting.map(t => `<tr>${name(t)}
         <td>${t.matches}</td><td>${t.innings}</td><td class="strong">${t.runs}</td><td>${t.balls}</td><td>${SR(t.runs, t.balls)}</td>
         <td>${t.high ? t.high.runs + (t.high.out ? '' : '*') : '—'}</td><td>${t.average == null ? '—' : t.average.toFixed(2)}</td>
         <td>${t.fours}</td><td>${t.sixes}</td><td>${t.ones}</td><td>${t.twos}</td><td>${t.threes}</td></tr>`))}
-      ${table('Bowling', ['Player', 'Overs', 'Runs', 'Wkts', 'Econ', 'Wd', 'NB', 'Best'], bowling.map(t => `<tr>${name(t)}
-        <td>${C.oversOf(t.bowlBalls)}</td><td>${t.conceded}</td><td class="strong">${t.wickets}</td><td>${ECON(t.conceded, t.bowlBalls)}</td>
+      ${table('Bowling', ['Player', combined ? 'Balls' : 'Overs', 'Runs', 'Wkts', 'Econ', 'Wd', 'NB', 'Best'], bowling.map(t => `<tr>${name(t)}
+        <td>${combined ? t.bowlBalls : C.oversOf(t.bowlBalls)}</td><td>${t.conceded}</td><td class="strong">${t.wickets}</td><td>${combined ? (t.economy == null ? '—' : t.economy.toFixed(2)) : ECON(t.conceded, t.bowlBalls)}</td>
         <td>${t.wides}</td><td>${t.noBalls}</td>
         <td>${t.best ? `${t.best.wickets}/${t.best.runs}` : '—'}</td></tr>`))}
       ${table('Fielding', ['Player', 'Catches', 'Drops', 'Misfields', 'Good fielding'], fielding.map(t => `<tr>${name(t)}
@@ -4549,7 +4814,8 @@
           <textarea id="add-names" class="field textarea" rows="7" placeholder="Babar&#10;Rizwan&#10;Shaheen, Naseem" data-focus="add-names">${esc(draftNames)}</textarea>
           <button class="btn btn-primary btn-block" data-action="add-players">Add to squad</button>
         </section>` : ''}
-      </div>`;
+      </div>
+      ${pastPlayersPanel()}`;
   }
 
   function viewSettings() {
@@ -4583,8 +4849,8 @@
       <section class="panel danger-zone">
         <div class="panel-head"><h3>Danger zone</h3><p class="muted">These can’t be undone — save a backup first.</p></div>
         <div class="danger-grid">
-          <div class="danger-row"><span><strong>New series</strong><small>Archives this season, keeps players, then clears attendance, payments, expenses, matches, stats and the league.</small></span>
-            <button class="btn btn-ghost" data-action="new-series">${I.series} New series</button></div>
+          <div class="danger-row"><span><strong>New season</strong><small>Keeps this season in full under Seasons, then starts the next with the players you pick and an empty ledger.</small></span>
+            <button class="btn btn-ghost" data-action="new-series">${I.series} Start new season</button></div>
           <div class="danger-row"><span><strong>Clear everything</strong><small>Removes all players and data. No archive is made.</small></span>
             <button class="btn btn-danger" data-action="clear-all">${I.trash} Clear all</button></div>
         </div>
@@ -4606,6 +4872,18 @@
         <div class="pref">
           <span>Round shares up<small class="muted">Whole numbers, rounded up</small></span>
           <button class="switch ${s.roundUp ? 'on' : ''}" role="switch" aria-checked="${s.roundUp}" data-action="toggle-roundup" aria-label="Round shares up"><span></span></button>
+        </div>
+        <div class="pref">
+          <label for="pref-format">Match format<small class="muted">Overs and economy in the stats</small></label>
+          <select id="pref-format" class="field select" data-input="balls-per-over">
+            <option value="6" ${s.ballsPerOver === 6 ? 'selected' : ''}>T20 · 6 balls an over</option>
+            <option value="5" ${s.ballsPerOver === 5 ? 'selected' : ''}>The Hundred · 5 balls an over</option>
+          </select>
+        </div>
+        <div class="pref pref-wide">
+          <label for="pref-league">Tournament page on Crickslab<small class="muted">The Tournament tab’s table, fixtures and scorecards come from here</small></label>
+          <div class="pref-url"><input id="pref-league" class="field" type="url" value="${esc(leagueDraft === null ? s.leagueUrl : leagueDraft)}" placeholder="https://crickslab.com/match-central/tournament-details/…" data-input="league-url" data-focus="pref-league" autocomplete="off">
+          <button class="btn btn-ghost small" data-action="save-league-url">Save</button></div>
         </div>
       </section>` : `
       <section class="panel">
@@ -5198,6 +5476,8 @@ ${tabRows.map(r => {
     if (sheet.type === 'hpl-team') body = sheetHplTeam();
     if (sheet.type === 'hpl-match') body = sheetHplMatch();
     if (sheet.type === 'account') body = sheetAccount();
+    if (sheet.type === 'seasons') body = sheetSeasons();
+    if (sheet.type === 'new-season') body = sheetNewSeason();
     if (!body) { sheet = null; return ''; }
     return `<div class="sheet-backdrop" data-action="close-sheet"></div>
       <div class="sheet cb" role="dialog" aria-modal="true">${body}</div>`;
@@ -5763,8 +6043,8 @@ ${tabRows.map(r => {
 
   // ---------- events ----------
   function findPlayer(id) { return state.players.find(p => p.id === id); }
-  // Believable Hundred stats for a match's XI: 100 balls batted and bowled (5-ball sets, at most 20 balls
-  // a bowler), wickets matched by outs and catches, a few extras and fielding moments. For trying things out.
+  // Believable stats for a match's XI: 20 overs batted and bowled (100 balls in the Hundred, 120 in T20; at most
+  // 4 overs a bowler), wickets matched by outs and catches, a few extras and fielding moments. For trying things out.
   function randomStats(dayId) {
     const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -5775,14 +6055,15 @@ ${tabRows.map(r => {
     xi.forEach(entry);
     if (twelfth) entry(twelfth);
 
-    // Batting: wickets lost decide how many batted; the top order faces more of the 100 balls.
+    // Batting: wickets lost decide how many batted; the top order faces more of the innings' balls.
+    const innings = 20 * C.ballsPerOver();
     const lost = rnd(3, Math.min(9, xi.length - 2));
     const batters = xi.slice(0, Math.min(xi.length, lost + 2));
     const weights = batters.map((_, i) => (i < 2 ? 1.6 : i < 5 ? 1.25 : 0.6) * (0.5 + Math.random()));
     const total = weights.reduce((x, w) => x + w, 0);
-    let left = 100;
+    let left = innings;
     const ballsFaced = weights.map((w, i) => {
-      const b = i === weights.length - 1 ? left : Math.max(1, Math.min(left - (weights.length - 1 - i), Math.round(100 * w / total)));
+      const b = i === weights.length - 1 ? left : Math.max(1, Math.min(left - (weights.length - 1 - i), Math.round(innings * w / total)));
       left -= b;
       return b;
     });
@@ -5803,7 +6084,7 @@ ${tabRows.map(r => {
       e.out = !notOut.has(i);
     });
 
-    // Bowling: 20 sets of 5 balls over 5–6 bowlers (bowlers and all-rounders first), max 4 sets each.
+    // Bowling: 20 overs over 5–6 bowlers (bowlers and all-rounders first), max 4 overs each.
     const keen = xi.filter(p => /bowler|all-rounder/i.test(p.role));
     const others = xi.filter(p => !keen.includes(p));
     const bowlers = keen.concat(others).slice(0, Math.min(xi.length, rnd(5, 6)));
@@ -5817,7 +6098,7 @@ ${tabRows.map(r => {
     const credited = Math.max(0, taken - rnd(0, 1));   // the odd run-out isn't the bowler's
     bowlers.forEach((p, i) => {
       const e = entry(p);
-      e.bowlBalls = sets[i] * 5;
+      e.bowlBalls = sets[i] * C.ballsPerOver();
       e.bowlRuns = Math.round(e.bowlBalls * (0.95 + Math.random() * 0.6));
       e.wides = Math.random() < 0.6 ? rnd(0, 3) : 0;
       e.noBalls = Math.random() < 0.25 ? 1 : 0;
@@ -6515,8 +6796,28 @@ ${tabRows.map(r => {
         el.disabled = false;
       }
     },
-    'open-season'(el) { openSeason(el.dataset.id); },
-    'leave-season'() { leaveSeason(); },
+    'open-season'(el) { if (archive && archive.id === el.dataset.id) { sheet = null; render(); } else openSeason(el.dataset.id); },
+    'leave-season'() { if (!archive) { sheet = null; render(); } else leaveSeason(); },
+    'open-seasons'() { sheet = { type: 'seasons' }; render(); },
+    'ns-format'(el) { if (nsForm) { nsForm.ballsPerOver = +el.dataset.v; render(); } },
+    'ns-all'() { if (nsForm) { state.players.forEach(p => nsForm.keep.add(p.id)); render(); } },
+    'ns-none'() { if (nsForm) { nsForm.keep.clear(); render(); } },
+    'ns-keep'(el) { if (!nsForm) return; const id = el.dataset.id; nsForm.keep.has(id) ? nsForm.keep.delete(id) : nsForm.keep.add(id); render(); },
+    'ns-start'() { startNewSeason(); },
+    'past-add'(el) { if (isAdmin()) addPastPlayers([el.dataset.id]); },
+    'past-add-all'() { if (isAdmin()) addPastPlayers((pastPlayers || []).map(x => x.player.id)); },
+    async 'save-league-url'() {
+      if (!isAdmin() || leagueDraft === null) return;
+      const v = leagueDraft.trim();
+      if (v && !CRICKSLAB_PAGE.test(v)) { toast('Paste the tournament’s page link from crickslab.com.'); return; }
+      state.settings.leagueUrl = v;
+      leagueDraft = null;
+      commit();
+      clearTimeout(saveTimer);
+      await flushSave();
+      resetLeague();
+      toast(v ? 'Saved. The league is read from this page at the next update, or tap refresh on the Tournament tab.' : 'The tournament page is cleared.');
+    },
     async 'archive-season'() {
       if (!isAdmin()) return;
       const name = (seasonDraft === null ? seasonName() : seasonDraft).trim() || seasonName();
@@ -6730,6 +7031,14 @@ ${tabRows.map(r => {
       render();
     },
     'stats-sel'(el) { statsSel = el.dataset.id; render(); },
+    'stats-season'(el) {
+      statsAll = false;
+      const id = el.dataset.id;
+      if (!id) { if (archive) leaveSeason(); else render(); }
+      else if (!archive || archive.id !== id) openSeason(id);
+      else render();
+    },
+    'stats-all'() { statsAll = true; render(); },
     'stat-step'(el) {
       if (!isAdmin()) return;
       const e = statEntry(el.dataset.m, el.dataset.p);
@@ -6878,27 +7187,7 @@ ${tabRows.map(r => {
     },
     export() { exportBackup(); },
     import() { $('#import-file').click(); },
-    async 'new-series'() {
-      const name = seasonName();
-      const ok = await confirmDialog('Start a new series?', `The current season is saved to the archive first as “${name}”. Then players, names and roles stay; attendance, payments, expenses, matches, stats, the league fee, advance and payments to management are cleared, and trainings reset to Training 1.`, 'Archive & start new', true);
-      if (!ok) return;
-      try {
-        await archiveSeason(name);
-      } catch {
-        toast('Could not archive the season, so nothing was cleared. Try again.');
-        return;
-      }
-      state.players.forEach(p => { p.att = {}; p.payments = []; });
-      state.expenses = {};
-      state.tournament = { name: '', fee: '', advance: '', matchCount: 5, payments: [] };
-      state.matches = [];
-      state.stats = {};
-      state.twelfth = {};
-      state.battingOrder = {};
-      state.trainings = [{ id: 't1', desc: '' }];
-      commit();
-      toast(`“${name}” archived. New series started.`);
-    },
+    'new-series'() { if (isAdmin()) openNewSeason(); },
     async 'clear-all'() {
       const ok = await confirmDialog('Clear everything?', 'This removes all players, trainings, expenses, the tournament fee and payments. Save a backup first if you might need it.', 'Clear all', true);
       if (!ok) return;
@@ -7246,6 +7535,7 @@ ${tabRows.map(r => {
     'pay-note'(el) { const x = findPayment(el); if (x) x.note = el.value; },
     role(el) { const p = findPlayer(el.dataset.id); if (p) p.role = el.value; },
     currency(el) { state.settings.currency = el.value; },
+    'balls-per-over'(el) { state.settings.ballsPerOver = el.value === '6' ? 6 : 5; },
     max(el) {
       el.value = el.value.replace(/\D/g, '').slice(0, 2);
       const n = parseInt(el.value, 10);
@@ -7267,6 +7557,13 @@ ${tabRows.map(r => {
       const fn = el.dataset && inputs[el.dataset.input];
       if (el.id === 'add-names') { draftNames = el.value; return; }
       if (el.dataset && el.dataset.input === 'season-name') { seasonDraft = el.value; return; }
+      if (el.dataset && /^ns-/.test(el.dataset.input || '')) {
+        if (nsForm) nsForm[el.dataset.input.slice(3)] = el.value;
+        const h = document.querySelector('.sheet .sheet-head h2');
+        if (h && nsForm) h.textContent = `Start ${nsForm.name.trim() || 'the next season'}`;
+        return;
+      }
+      if (el.dataset && el.dataset.input === 'league-url') { leagueDraft = el.value; return; }
       if (el.dataset && /^ann-/.test(el.dataset.input || '')) {
         const k = el.dataset.input;
         if (k === 'ann-title') annDraft.title = el.value;

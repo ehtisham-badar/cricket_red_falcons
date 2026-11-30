@@ -156,6 +156,48 @@ public class NewsService {
 
             Congratulations, Falcons! 🦅🔥""";
 
+    private static final String SEASON2_WELCOMED = "newsSeason2Welcome";
+
+    /**
+     * When Season 2 starts: a pinned welcome with the league's poster, the squad that carries on, and how the
+     * season's money works. Once only; deleting it later doesn't bring it back.
+     */
+    @Transactional
+    public void welcomeSeason2Once(List<String> squad) {
+        if (settings.existsById(SEASON2_WELCOMED)) return;
+        String names = squad.isEmpty() ? "" : String.join("\n", squad.stream().map(n -> "• " + n).toList()) + "\n";
+        NewsPost post = new NewsPost(UUID.randomUUID().toString(), SEASON2_TITLE, "Season 2", SEASON2_BODY.replace("{squad}", names),
+                true, Instant.now().toString());
+        post.setImage(SEASON2_POSTER);
+        posts.save(post);
+        settings.save(new Setting(SEASON2_WELCOMED, "true"));
+    }
+
+    static final String SEASON2_POSTER = "img/news/hpl-season-2.jpg";
+    static final String SEASON2_TITLE = "Welcome to HPL Season 2, Falcons! 🦅";
+    static final String SEASON2_BODY = """
+            HPL Season 2 is here, and this time it's a full T20 league!
+
+            League starts: Saturday 19 December 2026
+            Format: T20, 20 overs a side, 6 balls an over
+            Every Saturday: all teams play a match every week
+            8 teams · 5 league matches, then the semi-final and the final
+            Winning prize: PKR 40,000
+
+            Welcome to the Season 2 squad
+            A warm welcome to everyone in the Red Falcons squad for Season 2:
+            {squad}
+            Season 2 contribution
+            • The registration fee is PKR 85,000 per team, so each player's share comes to around Rs 8,000.
+            • Please pay your full Season 2 share before the league starts.
+            • If you played in Season 1 and the manager owes you money back, that amount will be subtracted from your Season 2 share.
+            • Once the league is over, any money left over will be returned.
+            • The final Season 1 payment sheet will be shared soon.
+
+            Season 1 showed what this team is made of. We kept turning up, kept fighting for each other, and celebrated our first win together. Season 2 is a fresh start: longer innings, more cricket, and a real shot at the title.
+
+            Let's train hard, back each other on and off the field, and make every Saturday count. Proud to have every one of you in this squad. Let's fly higher this season, Falcons! 🦅🔥""";
+
     /** Pinned first, then newest first. */
     @Transactional(readOnly = true)
     public List<NewsPost> list() {

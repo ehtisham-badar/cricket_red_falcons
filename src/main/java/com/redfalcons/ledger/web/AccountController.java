@@ -337,6 +337,8 @@ public class AccountController {
         var p = pid.isEmpty() ? java.util.Optional.<com.redfalcons.ledger.model.Player>empty() : players.findById(pid);
         m.put("playerId", p.isPresent() ? pid : "");
         m.put("playerName", p.map(x -> x.getName()).orElse(""));
+        // Not in this season's squad, but in an earlier one: the app shows them as that player in past seasons.
+        m.put("pastPlayerId", p.isPresent() ? "" : accounts.pastPlayerOf(a));
         m.put("dismissed", a.isDismissed());
         m.put("profile", obj("role", a.getProfileRole(), "battingHand", a.getBattingHand(), "bowlingArm", a.getBowlingArm(),
                 "bowlingStyle", a.getBowlingStyle(), "about", a.getAbout()));

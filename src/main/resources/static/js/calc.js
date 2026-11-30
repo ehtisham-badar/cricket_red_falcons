@@ -386,8 +386,11 @@
     };
   }
 
-  // ---------- match stats (The Hundred: 5-ball overs) ----------
-  const BALLS_PER_OVER = 5;
+  // ---------- match stats (Season 1 was the Hundred, 5-ball overs; Season 2 is T20, 6-ball overs) ----------
+  // The open season's balls per over; the app sets it from the season's settings before drawing.
+  let BALLS_PER_OVER = 5;
+  const setBallsPerOver = n => { BALLS_PER_OVER = n === 6 ? 6 : 5; };
+  const ballsPerOver = () => BALLS_PER_OVER;
   const STAT_KEYS = ['balls', 'ones', 'twos', 'threes', 'fours', 'sixes', 'bowlBalls', 'bowlRuns', 'wickets',
     'catches', 'drops', 'misfields', 'goodFielding', 'wides', 'noBalls'];
 
@@ -408,7 +411,7 @@
   const runsOf = e => e.ones + 2 * e.twos + 3 * e.threes + 4 * e.fours + 6 * e.sixes;
   const shotsOf = e => e.ones + e.twos + e.threes + e.fours + e.sixes;
   const strikeRate = (runs, balls) => balls > 0 ? round2(runs / balls * 100) : null;
-  // 13 balls -> "2.3" (2 overs and 3 balls of 5)
+  // 13 balls -> "2.3" (2 overs and 3 balls of 5), or "2.1" with 6-ball overs
   const oversOf = balls => Math.floor(balls / BALLS_PER_OVER) + '.' + (balls % BALLS_PER_OVER);
   const economy = (runs, balls) => balls > 0 ? round2(runs / (balls / BALLS_PER_OVER)) : null;
   const batted = e => e.balls > 0 || e.out || shotsOf(e) > 0;
@@ -524,7 +527,7 @@
 
   const api = {
     matches, leagueMatchCount, attendance, seasonAwards, dividesMoney, inShirt, feePayers, days, num, isCharged, pays, expPays, twelfthPlays,
-    BALLS_PER_OVER, STAT_KEYS, statOf, runsOf, shotsOf, strikeRate, oversOf, economy, batted, extrasOf, concededOf, bowled, leagueStats, round2, inTournament, paidTotal, dayExpenses, dayAmount, sharedOf, charges, chargeOf, chargeTotal, dayStats, allStats,
+    setBallsPerOver, ballsPerOver, STAT_KEYS, statOf, runsOf, shotsOf, strikeRate, oversOf, economy, batted, extrasOf, concededOf, bowled, leagueStats, round2, inTournament, paidTotal, dayExpenses, dayAmount, sharedOf, charges, chargeOf, chargeTotal, dayStats, allStats,
     matchCosts, tournamentStats, advanceShare, advancePerPlayer, advanceDue, playerCalc, totals, warnings, money, signedMoney, netLabel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

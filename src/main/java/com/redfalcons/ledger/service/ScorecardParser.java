@@ -51,17 +51,28 @@ final class ScorecardParser {
      */
     static Card read(ObjectMapper json, String html, java.util.function.Predicate<String> isOurs,
                      int ourRuns, int theirRuns, int theirWickets) throws Unreadable {
-        return read(roots(json, html), isOurs, ourRuns, theirRuns, theirWickets);
+        return read(roots(json, html), isOurs, ourRuns, theirRuns, theirWickets, 5);
+    }
+
+    /** The same, for a season whose overs have {@code ballsPerOver} balls. */
+    static Card read(ObjectMapper json, String html, java.util.function.Predicate<String> isOurs,
+                     int ourRuns, int theirRuns, int theirWickets, int ballsPerOver) throws Unreadable {
+        return read(roots(json, html), isOurs, ourRuns, theirRuns, theirWickets, ballsPerOver);
     }
 
     /** The same, from data already parsed (the match as the league page carries it). */
     static Card read(List<JsonNode> roots, java.util.function.Predicate<String> isOurs,
                      int ourRuns, int theirRuns, int theirWickets) throws Unreadable {
+        return read(roots, isOurs, ourRuns, theirRuns, theirWickets, 5);
+    }
+
+    static Card read(List<JsonNode> roots, java.util.function.Predicate<String> isOurs,
+                     int ourRuns, int theirRuns, int theirWickets, int ballsPerOver) throws Unreadable {
         List<List<Bat>> bats = new ArrayList<>();
         List<List<Bowl>> bowls = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         List<String> samples = new ArrayList<>();
-        for (JsonNode root : roots) walk(root, bats, bowls, seen, samples);
+        for (JsonNode root : roots) walk(root, bats, bowls, seen, samples, ballsPerOver);
 
         List<Bat> ourBat = best(bats, isOurs, g -> g.stream().map(Bat::name).toList(), g -> g.stream().mapToInt(Bat::runs).sum(), ourRuns - 45, ourRuns);
         if (ourBat == null) {
@@ -142,27 +153,27 @@ final class ScorecardParser {
         return out;
     }
 
-    private static void walk(JsonNode node, List<List<Bat>> bats, List<List<Bowl>> bowls, Set<String> seen, List<String> samples) {
+    private static void walk(JsonNode node, List<List<Bat>> bats, List<List<Bowl>> bowls, Set<String> seen, List<String> samples, int bpo) {
         if (node == null) return;
         if (node.isArray()) {
             List<Bat> b = new ArrayList<>();
             List<Bowl> w = new ArrayList<>();
             for (JsonNode e : node) {
                 if (!e.isObject()) continue;
-                Bowl bw = bowl(e);
+                Bowl bw = bowl(e, bpo);
                 if (bw != null) { w.add(bw); continue; }
                 Bat bt = bat(e);
                 if (bt != null) b.add(bt);
             }
             if (b.size() >= 2 && seen.add("b" + b)) bats.add(b);
             if (w.size() >= 2 && seen.add("w" + w)) bowls.add(w);
-            for (JsonNode e : node) walk(e, bats, bowls, seen, samples);
+            for (JsonNode e : node) walk(e, bats, bowls, seen, samples, bpo);
         } else if (node.isObject()) {
             if (samples.size() < 3 && hasKey(node, "runs") && node.size() <= 40) {
                 String s = node.toString();
                 samples.add(s.length() > 500 ? s.substring(0, 500) + "…" : s);
             }
-            for (Map.Entry<String, JsonNode> e : node.properties()) walk(e.getValue(), bats, bowls, seen, samples);
+            for (Map.Entry<String, JsonNode> e : node.properties()) walk(e.getValue(), bats, bowls, seen, samples, bpo);
         }
     }
 
@@ -214,19 +225,24 @@ final class ScorecardParser {
 
     /** Overs as written ("3.2" = 3 overs and 2 balls) in balls, with 5-ball overs; null when it isn't overs. */
     static Integer ballsOfOvers(JsonNode n) {
+        return ballsOfOvers(n, 5);
+    }
+
+    /** The same, with overs of {@code bpo} balls. */
+    static Integer ballsOfOvers(JsonNode n, int bpo) {
         if (n == null || !(n.isNumber() || n.isString())) return null;
         String s = n.asString("").trim();
         if (!s.matches("\\d+(\\.\\d)?")) return null;
         String[] p = s.split("\\.");
         int whole = Integer.parseInt(p[0]);
         int part = p.length > 1 ? Integer.parseInt(p[1]) : 0;
-        return whole * 5 + Math.min(part, 4);
+        return whole * bpo + Math.min(part, bpo - 1);
     }
 
-    private static Bowl bowl(JsonNode o) {
+    private static Bowl bowl(JsonNode o, int bpo) {
         Map<String, JsonNode> k = keys(o);
         String name = text(first(k, NAME));
-        Integer balls = ballsOfOvers(first(k, OVERS));
+        Integer balls = ballsOfOvers(first(k, OVERS), bpo);
         Integer runs = integer(first(k, RUNS)), wk = integer(first(k, WICKETS));
         if (name.isEmpty() || balls == null || runs == null || wk == null) return null;
         Integer wd = integer(first(k, WIDES)), nb = integer(first(k, NOBALLS));

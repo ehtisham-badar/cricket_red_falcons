@@ -83,6 +83,9 @@ class ScorecardParserTest {
         assertThat(ScorecardParser.ballsOfOvers(json.valueToTree("3.2"))).isEqualTo(17);
         assertThat(ScorecardParser.ballsOfOvers(json.valueToTree(4))).isEqualTo(20);
         assertThat(ScorecardParser.ballsOfOvers(json.valueToTree("abc"))).isNull();
+        // T20 (Season 2): 6-ball overs.
+        assertThat(ScorecardParser.ballsOfOvers(json.valueToTree("3.5"), 6)).isEqualTo(23);
+        assertThat(ScorecardParser.ballsOfOvers(json.valueToTree(4), 6)).isEqualTo(24);
 
         assertThat(ScorecardImporter.dismissal("c Ali b Hamza")).containsExactly("caught", "Hamza", "Ali");
         assertThat(ScorecardImporter.dismissal("c & b Hamza")).containsExactly("caught", "Hamza", "Hamza");

@@ -54,10 +54,12 @@ public class AccountService {
     private final PasskeyRepository passkeys;
     private final PlayerRepository players;
     private final WebAuthnService webAuthn;
+    private final ArchivedSeasons archived;
 
     public AccountService(UserAccountRepository accounts, UserSessionRepository sessions, LoginEventRepository events,
                           PasswordResetRequestRepository resets, PasskeyRepository passkeys, PlayerRepository players,
-                          WebAuthnService webAuthn) {
+                          WebAuthnService webAuthn, ArchivedSeasons archived) {
+        this.archived = archived;
         this.accounts = accounts;
         this.sessions = sessions;
         this.events = events;
@@ -148,6 +150,13 @@ public class AccountService {
         if (token != null && !token.isBlank()) sessions.deleteById(AdminAuth.hash(token));
     }
 
+    /** The player from an earlier season an account is linked to, when they aren't in the current squad. */
+    @Transactional(readOnly = true)
+    public String pastPlayerOf(UserAccount a) {
+        String pid = a.getPlayerId();
+        return !pid.isEmpty() && !players.existsById(pid) && archived.playerIds().contains(pid) ? pid : "";
+    }
+
     /** Squad players an unlinked account's name may be (none for a linked one). */
     @Transactional(readOnly = true)
     public List<NameMatch.Squad> possibleFor(UserAccount a) {
@@ -158,11 +167,16 @@ public class AccountService {
         return all.stream().filter(p -> !claimed.contains(p.id())).toList();
     }
 
-    /** Accounts not linked to a squad player (and not marked "not in the squad"), for the admin's Requests. */
+    /**
+     * Accounts not linked to a squad player (and not marked "not in the squad"), for the admin's Requests. A player
+     * from an earlier season who isn't in this squad is linked already; the admin brings them back from Past players.
+     */
     @Transactional(readOnly = true)
     public List<UserAccount> unlinked() {
+        Set<String> past = archived.playerIds();
         return accounts.findAll().stream()
-                .filter(a -> !a.isDismissed() && (a.getPlayerId().isEmpty() || !players.existsById(a.getPlayerId())))
+                .filter(a -> !a.isDismissed() && (a.getPlayerId().isEmpty() || !players.existsById(a.getPlayerId()))
+                        && !past.contains(a.getPlayerId()))
                 .sorted(Comparator.comparing(UserAccount::getCreatedAt)).toList();
     }
 

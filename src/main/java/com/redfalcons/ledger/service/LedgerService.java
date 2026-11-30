@@ -55,6 +55,10 @@ public class LedgerService {
     private static final String SHOW_NEXT_MATCH = "showNextMatch";
     private static final String SHOW_FIXTURES = "showFixtures";
     private static final String ADMIN_SHOW_FIXTURES = "adminShowFixtures";
+    /** The season's format: 5 balls an over (the Hundred, as Season 1 was) or 6 (T20). */
+    static final String BALLS_PER_OVER = "ballsPerOver";
+    private static final int DEFAULT_BALLS_PER_OVER = 5;
+    private static final Pattern CRICKSLAB_PAGE = Pattern.compile("https://(www\\.)?crickslab\\.com/[^\\s]{1,230}");
     private static final int DEFAULT_MATCH_COUNT = 5;
     private static final Set<String> CURRENCIES = Set.of("Rs ", "PKR ", "₹", "$", "£");
     private static final Sort BY_POSITION = Sort.by("position");
@@ -89,6 +93,8 @@ public class LedgerService {
     private final EngageCleanup engage;
     private final MemberChargeRepository charges;
     private final ShirtPaymentRepository shirtPayments;
+    private final ArchivedSeasons archived;
+    private final LeagueFeedService league;
     /** Largest count a single stat can hold. */
     private static final int STAT_MAX = 999;
 
@@ -97,7 +103,10 @@ public class LedgerService {
                          TournamentPaymentRepository tournamentPayments, SettingRepository settings,
                          MatchDayRepository matches, MatchStatRepository stats, NotificationService notifications,
                          PlayerPhotoRepository photos, MatchPhotoRepository matchPhotos, EngageCleanup engage,
-                         MemberChargeRepository charges, ShirtPaymentRepository shirtPayments) {
+                         MemberChargeRepository charges, ShirtPaymentRepository shirtPayments, ArchivedSeasons archived,
+                         LeagueFeedService league) {
+        this.archived = archived;
+        this.league = league;
         this.engage = engage;
         this.charges = charges;
         this.shirtPayments = shirtPayments;
@@ -128,17 +137,27 @@ public class LedgerService {
      */
     @Transactional(readOnly = true)
     public LedgerDto loadForGuest() {
-        LedgerDto full = load();
+        return guestView(load());
+    }
+
+    /** What an account that isn't one of the squad may see of a ledger (the live one or an archived season). */
+    public static LedgerDto guestView(LedgerDto full) {
         List<PlayerDto> ps = full.players() == null ? List.of() : full.players().stream().map(p -> new PlayerDto(p.id(), p.name(), p.role(), "",
                 p.tournament(), Map.of(), List.of(), null, p.battingHand(), p.bowlingArm(), p.bowlingStyle(), p.keeper(), p.captain(), p.viceCaptain(),
                 p.jersey(), p.photoAt(), p.jerseyName(), "", "", "", p.divide(), p.shirt())).toList();
         SettingsDto s = full.settings();
         SettingsDto st = s == null ? null : new SettingsDto(s.currency(), s.maxPerMatch(), s.roundUp(), null, null, null, "own",
-                "admin", "admin", s.showNextMatch(), s.showFixtures(), s.adminShowFixtures());
+                "admin", "admin", s.showNextMatch(), s.showFixtures(), s.adminShowFixtures(), s.ballsPerOver(), s.leagueUrl());
         TournamentDto t = full.tournament();
         TournamentDto tour = t == null ? null : new TournamentDto(t.name(), "", "", List.of(), t.matchCount());
         return new LedgerDto(full.app(), full.version(), full.savedAt(), ps, Map.of(), full.trainings(), Map.of(), tour, st,
                 Map.of(), Map.of(), full.matches(), Map.of(), List.of(), List.of());
+    }
+
+    /** The current season's balls per over (5 unless the admin chose T20). */
+    public static int ballsPerOver(com.redfalcons.ledger.repo.SettingRepository settings) {
+        int n = parseIntOr(settings.findById(BALLS_PER_OVER).map(Setting::getValue).orElse(null), DEFAULT_BALLS_PER_OVER);
+        return n == 6 ? 6 : DEFAULT_BALLS_PER_OVER;
     }
 
     /**
@@ -221,7 +240,8 @@ public class LedgerService {
                 Boolean.parseBoolean(s.getOrDefault("roundUp", "false")),
                 s.get("payBank"), s.get("payTitle"), s.get("payAccount"), s.getOrDefault(VIEWER_ACCESS, "all"),
                 s.getOrDefault(STATS_VISIBILITY, "admin"), s.getOrDefault(DAYS_VISIBILITY, "admin"),
-                !"false".equals(s.get(SHOW_NEXT_MATCH)), "true".equals(s.get(SHOW_FIXTURES)), !"false".equals(s.get(ADMIN_SHOW_FIXTURES)));
+                !"false".equals(s.get(SHOW_NEXT_MATCH)), "true".equals(s.get(SHOW_FIXTURES)), !"false".equals(s.get(ADMIN_SHOW_FIXTURES)),
+                "6".equals(s.get(BALLS_PER_OVER)) ? 6 : DEFAULT_BALLS_PER_OVER, league.url());
 
         return new LedgerDto("cricket-ledger", 3, Instant.now().toString(), playerDtos,
                 dayTotals(expenseMap), trainingDtos, expenseMap,
@@ -639,12 +659,21 @@ public class LedgerService {
             if (s.viewerAccess() != null && VIEWER_ACCESS_VALUES.contains(s.viewerAccess())) {
                 settings.save(new Setting(VIEWER_ACCESS, s.viewerAccess()));
             }
+            if (s.ballsPerOver() != null && (s.ballsPerOver() == 5 || s.ballsPerOver() == 6)) {
+                settings.save(new Setting(BALLS_PER_OVER, s.ballsPerOver().toString()));
+            }
+            if (s.leagueUrl() != null) setLeagueUrl(s.leagueUrl());
             List<String> pay = Arrays.asList(s.payBank(), s.payTitle(), s.payAccount());
             for (int i = 0; i < PAY_KEYS.size(); i++) {
                 if (pay.get(i) != null) settings.save(new Setting(PAY_KEYS.get(i), clip(pay.get(i), 60)));
             }
         }
-        photos.versions().stream().map(row -> (String) row[0]).filter(id -> !playerIds.contains(id)).forEach(photos::deleteById);
+        // Players and matches of archived seasons keep their photos, votes and notes.
+        Set<String> keepPlayers = new HashSet<>(playerIds);
+        keepPlayers.addAll(archived.playerIds());
+        Set<String> keepMatches = new HashSet<>(matchIds);
+        keepMatches.addAll(archived.matchIds());
+        photos.versions().stream().map(row -> (String) row[0]).filter(id -> !keepPlayers.contains(id)).forEach(photos::deleteById);
 
         Map<String, String> dayLabels = new HashMap<>();
         for (int i = 0; i < newTrainings.size(); i++) dayLabels.put(newTrainings.get(i).getId(), "Training " + (i + 1));
@@ -652,8 +681,8 @@ public class LedgerService {
         Map<String, String> playerNames = new HashMap<>();
         newPlayers.forEach(p -> playerNames.put(p.getId(), p.getName()));
         // Photos of matches that no longer exist go too.
-        matchPhotos.matchIds().stream().filter(id -> !matchIds.contains(id)).forEach(matchPhotos::deleteByMatchId);
-        engage.matchesRemoved(matchIds);
+        matchPhotos.matchIds().stream().filter(id -> !keepMatches.contains(id)).forEach(matchPhotos::deleteByMatchId);
+        engage.matchesRemoved(keepMatches);
         // A Playing XI announced just now is news for the team (a restore that announces many stays quiet).
         List<String[]> freshXi = new ArrayList<>();
         int real = 0;
@@ -672,6 +701,26 @@ public class LedgerService {
         notifications.expensesSaved(oldExpenseAmounts, newExpenses, dayLabels, playerNames,
                 settings.findById("currency").map(Setting::getValue).orElse("Rs "));
         return load();
+    }
+
+    /**
+     * The season's tournament page on Crickslab; "" means none yet (the server's default is an older season's). A different page is a
+     * different league, so the stored table, results and scorecards are dropped and read again from it.
+     */
+    public void setLeagueUrl(String value) {
+        String v = checkLeagueUrl(value);
+        if (v.equals(league.url())) return;
+        settings.save(new Setting(LeagueFeedService.LEAGUE_URL, v.isEmpty() ? LeagueFeedService.NO_LEAGUE : v));
+        league.startOver();
+    }
+
+    /** A tournament page link, trimmed; "" for none. Anything but a crickslab.com page is refused. */
+    public static String checkLeagueUrl(String value) {
+        String v = value == null ? "" : value.trim();
+        if (!v.isEmpty() && !CRICKSLAB_PAGE.matcher(v).matches()) {
+            throw new IllegalArgumentException("Paste the tournament's page link from crickslab.com.");
+        }
+        return v;
     }
 
     private static Map<String, List<String>> parseBatting(Map<String, String> settingsByKey) {

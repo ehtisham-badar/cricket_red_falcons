@@ -1302,6 +1302,60 @@ body:not(.is-admin) .player-head, body:not(.is-admin) .player-line { grid-templa
 .season-new { display: flex; gap: 8px; flex-wrap: wrap; }
 .season-new .field { flex: 1 1 180px; }
 
+/* Season chip (top bar) and picker */
+.season-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 210px; padding: 6px 10px; border-radius: var(--pill);
+  border: 1px solid rgba(var(--gold-rgb), .35); background: rgba(var(--gold-rgb), .1); color: var(--gold); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.season-chip[hidden] { display: none; }
+.season-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.season-chip svg { flex: none; }
+.season-chip.past { border-color: rgba(var(--red-rgb), .45); background: rgba(var(--red-rgb), .12); color: var(--text); }
+.season-picker { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.season-opt { width: 100%; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(var(--hi-rgb), .025); color: var(--text); font: inherit; cursor: pointer; }
+.season-opt.on { border-color: rgba(var(--gold-rgb), .5); background: rgba(var(--gold-rgb), .08); }
+.season-on { color: var(--gold); display: inline-grid; }
+
+/* New season sheet */
+.ns .form-grid { margin-bottom: 4px; }
+.ns-format { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ns-url { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; font-weight: 600; }
+.ns-url small { font-weight: 400; }
+.ns-all { display: flex; gap: 8px; margin: 8px 0; }
+.ns-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.ns-pick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); cursor: pointer; }
+.ns-pick.on { border-color: rgba(var(--gold-rgb), .5); background: rgba(var(--gold-rgb), .08); }
+.ns-pick input { width: 18px; height: 18px; accent-color: var(--gold); flex: none; margin: 0; }
+.ns-pick span { display: flex; flex-direction: column; min-width: 0; }
+.ns-pick strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-pick small { color: var(--muted); font-size: 12px; }
+.ns-clears { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 12px; border-radius: 12px; border: 1px dashed var(--line-2); }
+.ns-clears small { color: var(--muted); font-size: 13px; }
+.ns-carry { border-style: solid; border-color: rgba(var(--gold-rgb), .35); }
+.ns-carry ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ns-carry li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+
+/* Stats: season switch and the all-seasons totals */
+.st-seasons { margin-bottom: 10px; }
+.st-seasons-n { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+
+/* A picture on a news post (a league poster) */
+.news-image { display: block; margin: 4px 0 12px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); max-width: 520px; }
+.news-image img { display: block; width: 100%; height: auto; }
+
+/* Previous squad members (Team) */
+.past-panel { margin-top: 16px; }
+.past-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.past-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); }
+
+/* Settings: the season's Crickslab link */
+.pref.pref-wide { flex-wrap: wrap; }
+.pref-url { display: flex; gap: 8px; flex: 1 1 260px; }
+.pref-url .field { flex: 1; min-width: 0; }
+.set-sections .pref-url .field { width: auto; max-width: none; }
+@media (max-width: 600px) {
+  .season-chip { max-width: 120px; padding: 5px 8px; }
+}
+
 /* Notifications */
 .notify-form { display: flex; flex-direction: column; gap: 10px; }
 .notify-body { min-height: 90px; margin-bottom: 0; }

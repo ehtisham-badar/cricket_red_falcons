@@ -58,7 +58,28 @@ public class LeagueFeedService {
     void setEvents(org.springframework.context.ApplicationEventPublisher events) {
         this.events = events;
     }
+    /** The server's configured page; a season's own page (the "leagueUrl" setting) takes its place. */
     private final String url;
+    /** Where the season's own page is stored. Absent in unit tests. */
+    private com.redfalcons.ledger.repo.SettingRepository settings;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSettings(com.redfalcons.ledger.repo.SettingRepository settings) {
+        this.settings = settings;
+    }
+
+    /** The setting that holds the season's tournament page on Crickslab. */
+    public static final String LEAGUE_URL = "leagueUrl";
+
+    /** Stored as the season's page when the season has none yet, so the server's default (an older season's) isn't used. */
+    public static final String NO_LEAGUE = "off";
+
+    /** The tournament page in use: the season's own, else the server's default; "" when the season has none. */
+    public String url() {
+        String own = settings == null ? null : settings.findById(LEAGUE_URL).map(com.redfalcons.ledger.model.Setting::getValue).orElse(null);
+        if (NO_LEAGUE.equals(own)) return "";
+        return own != null && !own.isBlank() ? own.trim() : url;
+    }
     /** Null in unit tests that only parse pages. */
     private final LeagueSnapshotRepository store;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -85,6 +106,20 @@ public class LeagueFeedService {
         return matchData.get(id);
     }
 
+    /**
+     * A new season (or a different tournament page): forgets the stored league and its scorecards, so the next
+     * fetch starts from the new page. An archived season keeps its own copy.
+     */
+    public synchronized void startOver() {
+        cached = null;
+        fetchedAt = Instant.EPOCH;
+        lastTry = Instant.EPOCH;
+        tableUnchanged = false;
+        loaded = true;
+        matchData.clear();
+        if (store != null) store.deleteAll();
+    }
+
     /** The stored summary, or an "unavailable" note. Never reaches Crickslab. */
     public synchronized Map<String, Object> summary() {
         load();
@@ -106,7 +141,7 @@ public class LeagueFeedService {
      */
     @Scheduled(initialDelay = 30_000, fixedDelay = 15 * 60_000)
     public void scheduledRefresh() {
-        if (url.isEmpty()) return;
+        if (url().isEmpty()) return;
         Instant now = Instant.now();
         synchronized (this) {
             load();
@@ -140,7 +175,7 @@ public class LeagueFeedService {
      * {@link #MIN_MANUAL_GAP}. Returns the summary and whether the fetch worked.
      */
     public Map<String, Object> refreshNow() {
-        if (url.isEmpty()) return Map.of("available", false, "refreshed", false);
+        if (url().isEmpty()) return Map.of("available", false, "refreshed", false);
         boolean go;
         synchronized (this) {
             go = !refreshing && lastTry.plus(MIN_MANUAL_GAP).isBefore(Instant.now());
@@ -198,7 +233,7 @@ public class LeagueFeedService {
     }
 
     private HttpResponse<String> get() throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url())).timeout(Duration.ofSeconds(20))
                 .header("User-Agent", "RedFalconsLedger/1.0 (+https://red-falcons-ledger.vercel.app)")
                 .header("Accept", "text/html").GET().build();
         HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
@@ -277,7 +312,7 @@ public class LeagueFeedService {
         JsonNode pt = props.path("tournamentPointTableData");
         out.put("title", pt.path("title").asString("Hundred Premier League"));
         out.put("logo", pt.path("logo").asString(""));
-        out.put("source", url);
+        out.put("source", url());
 
         List<Map<String, Object>> table = new ArrayList<>();
         for (JsonNode round : pt.path("data")) {

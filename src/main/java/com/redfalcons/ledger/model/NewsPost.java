@@ -33,6 +33,10 @@ public class NewsPost {
     @Column(name = "player_id", length = 64)
     private String playerId;
 
+    /** A picture shown with the post (a path under the app, such as a league poster), or null. */
+    @Column(length = 200)
+    private String image;
+
     protected NewsPost() {
     }
 
@@ -57,6 +61,8 @@ public class NewsPost {
 
     public void setPlayerId(String playerId) { this.playerId = playerId; }
     public String getPlayerId() { return playerId; }
+    public void setImage(String image) { this.image = image; }
+    public String getImage() { return image; }
     public String getId() { return id; }
     public String getTitle() { return title; }
     public String getTag() { return tag; }

@@ -22,18 +22,27 @@ public class Season {
     @Column(nullable = false)
     private String data;
 
+    /**
+     * The season's league as the Tournament tab showed it, as JSON: {"league": the Crickslab summary,
+     * "scorecards": {matchId: scorecard}, "squads": [the other teams' squads]}. Null for seasons archived before it.
+     */
+    @Lob
+    private String league;
+
     protected Season() {
     }
 
-    public Season(String id, String name, String archivedAt, String data) {
+    public Season(String id, String name, String archivedAt, String data, String league) {
         this.id = id;
         this.name = name;
         this.archivedAt = archivedAt;
         this.data = data;
+        this.league = league;
     }
 
     public String getId() { return id; }
     public String getName() { return name; }
     public String getArchivedAt() { return archivedAt; }
     public String getData() { return data; }
+    public String getLeague() { return league; }
 }

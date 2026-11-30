@@ -106,10 +106,12 @@ public record LedgerDto(
      * and the fixtures calendar to players (null on save keeps the stored choice); {@code adminShowFixtures}
      * whether the admin sees the fixtures calendar themselves (null means yes).
      * {@code daysVisibility} works the same way for the Days tab (hidden from viewers unless "all").
+     * {@code ballsPerOver} is the season's format: 5 (the Hundred, 100 balls) or 6 (T20); null means 5, as Season 1 was.
+     * {@code leagueUrl} is the season's tournament page on Crickslab ("" means the server's default; null on save keeps it).
      */
     public record SettingsDto(String currency, Integer maxPerMatch, Boolean roundUp,
                               String payBank, String payTitle, String payAccount, String viewerAccess,
                               String statsVisibility, String daysVisibility, Boolean showNextMatch, Boolean showFixtures,
-                              Boolean adminShowFixtures) {
+                              Boolean adminShowFixtures, Integer ballsPerOver, String leagueUrl) {
     }
 }

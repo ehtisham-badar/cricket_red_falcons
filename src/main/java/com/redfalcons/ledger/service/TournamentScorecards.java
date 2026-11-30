@@ -72,6 +72,17 @@ public class TournamentScorecards {
                 : "The scorecard is added after the match, with the Saturday 6 pm update."));
     }
 
+    /** Every stored scorecard by league match id, for archiving the season. */
+    public Map<String, Map<String, Object>> stored() {
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        store.findAll().forEach(row -> {
+            if (!row.getId().startsWith("sc-")) return;
+            Map<String, Object> card = read(row);
+            if (card != null) out.put(row.getId().substring(3), card);
+        });
+        return out;
+    }
+
     /** After each league fetch: read the scorecards of finished matches we don't have yet, once each. */
     @EventListener(LeagueRefreshed.class)
     public void afterLeagueFetch() {

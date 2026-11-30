@@ -59,14 +59,22 @@ public class ScorecardImporter {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
+    private final com.redfalcons.ledger.repo.SettingRepository settings;
+
     public ScorecardImporter(ObjectMapper json, LeagueFeedService feed, MatchDayRepository matches, PlayerRepository players,
-                             MatchStatRepository stats, TournamentScorecards tournament) {
+                             MatchStatRepository stats, TournamentScorecards tournament, com.redfalcons.ledger.repo.SettingRepository settings) {
+        this.settings = settings;
         this.tournament = tournament;
         this.json = json;
         this.feed = feed;
         this.matches = matches;
         this.players = players;
         this.stats = stats;
+    }
+
+    /** The current season's balls per over (5 for the Hundred, 6 for T20). */
+    private int ballsPerOver() {
+        return LedgerService.ballsPerOver(settings);
     }
 
     /** After every league fetch (the scheduled one too), and shortly after a start: import scorecards without waiting for the admin's refresh. */
@@ -172,7 +180,7 @@ public class ScorecardImporter {
             why.add("league page: not fetched since the server started");
         } else {
             try {
-                card = ScorecardParser.read(List.of(json.readTree(data)), ours, ourRuns, theirRuns, theirWickets);
+                card = ScorecardParser.read(List.of(json.readTree(data)), ours, ourRuns, theirRuns, theirWickets, ballsPerOver());
             } catch (ScorecardParser.Unreadable e) {
                 why.add("league page: " + e.getMessage());
                 sample = e.sample;
@@ -191,7 +199,7 @@ public class ScorecardImporter {
                             .header("User-Agent", AGENT + "/1.0 (+https://red-falcons-ledger.vercel.app)").header("Accept", "text/html").GET().build(),
                             HttpResponse.BodyHandlers.ofString());
                     if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
-                    card = ScorecardParser.read(json, res.body(), ours, ourRuns, theirRuns, theirWickets);
+                    card = ScorecardParser.read(json, res.body(), ours, ourRuns, theirRuns, theirWickets, ballsPerOver());
                 }
             } catch (ScorecardParser.Unreadable e) {
                 why.add("scorecard page: " + e.getMessage());
@@ -289,7 +297,7 @@ public class ScorecardImporter {
             if (!ours) { // the other side's innings is when our bowlers bowled
                 for (Map<String, Object> w : (List<Map<String, Object>>) inn.getOrDefault("bowling", List.of())) {
                     String[] ov = String.valueOf(w.get("overs")).split("\\.");
-                    int balls = (ov.length > 0 && ov[0].matches("\\d+") ? Integer.parseInt(ov[0]) : 0) * 5
+                    int balls = (ov.length > 0 && ov[0].matches("\\d+") ? Integer.parseInt(ov[0]) : 0) * ballsPerOver()
                             + (ov.length > 1 && ov[1].matches("\\d+") ? Integer.parseInt(ov[1]) : 0);
                     bowl.add(new ScorecardParser.Bowl(String.valueOf(w.get("name")), balls, num(w.get("runs"), 0), num(w.get("wickets"), 0),
                             num(w.get("wides"), 0), num(w.get("noBalls"), 0)));
