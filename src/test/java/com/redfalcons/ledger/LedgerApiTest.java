@@ -282,7 +282,9 @@ class LedgerApiTest {
         assertThat(send("PUT", "/api/ledger", "{\"players\":[]}", token).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/ledger", null, token).body())
                 .doesNotContain("Babar")
-                .contains("\"trainings\":[{\"id\":\"t1\",\"desc\":\"\"}]")
                 .contains("\"expenses\":{}");
+        // A season can have no trainings at all (Season 2 starts that way).
+        assertThat(send("PUT", "/api/ledger", "{\"players\":[],\"trainings\":[]}", token).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/ledger", null, token).body()).contains("\"trainings\":[]");
     }
 }

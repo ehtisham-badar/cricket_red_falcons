@@ -422,7 +422,7 @@
 
   function emptyState() {
     return {
-      players: [], trainings: [{ id: 't1', desc: '' }], expenses: {}, tournament: { name: '', fee: '', advance: '', matchCount: 5, payments: [] }, twelfth: {}, battingOrder: {}, matches: [], stats: {}, charges: [], shirtPayments: [],
+      players: [], trainings: [], expenses: {}, tournament: { name: '', fee: '', advance: '', matchCount: 5, payments: [] }, twelfth: {}, battingOrder: {}, matches: [], stats: {}, charges: [], shirtPayments: [],
       settings: { currency: 'Rs ', maxPerMatch: 11, roundUp: false, ...DEFAULT_PAY_TO }
     };
   }
@@ -527,7 +527,7 @@
       charges,
       twelfth,
       battingOrder,
-      trainings: d.trainings && d.trainings.length ? d.trainings.map(t => ({ id: t.id, desc: t.desc || '' })) : [{ id: 't1', desc: '' }],
+      trainings: (d.trainings || []).map(t => ({ id: t.id, desc: t.desc || '' })),
       expenses,
       shirtPayments: paymentsFrom(null, { payments: d.shirtPayments || [] }),
       tournament: {
@@ -3715,7 +3715,7 @@
       const status = d.test ? `<span class="match-status test">${icon('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', 14)} Test match · never charged</span>` : d.type === 'match' ? (d.finished
         ? `<span class="match-status done">${icon('<path d="M20 6 9 17l-5-5"/>', 14)} Finished · charged</span>`
         : `<span class="match-status open">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 14)} Not charged yet</span>`) : '';
-      const removable = admin && !d.test && (d.type === 'match' || state.trainings.length > 1);
+      const removable = admin && !d.test;
       return `<article class="day-card ${d.type}">
         <header>
           <span class="day-kind">${d.test ? 'Test match' : d.type === 'match' ? 'Match' : 'Training'}</span>
@@ -3752,22 +3752,21 @@
 
     return `
       ${pageHead('Days', 'Each day’s expenses are split among the players who attended. Whoever paid for an item gets it credited.',
-        admin ? `<button class="btn btn-primary" data-action="add-training">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add training</button>` : '')}
+        admin ? `<div class="share-row">
+          <button class="btn btn-primary" data-action="add-training">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add training</button>
+          <button class="btn btn-gold" data-action="add-match">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add match</button>
+          <button class="btn btn-ghost" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} Add 5 test matches</button></div>` : '')}
       ${warningBanner()}
       ${tournamentPanel()}
-      <section class="day-group ${folded.training ? 'folded' : ''}">
+      ${trainings.length ? `<section class="day-group ${folded.training ? 'folded' : ''}">
         <div class="group-row">${groupHead('training', 'Trainings', trainings.length)}</div>
         ${folded.training ? '' : `<div class="day-grid">${trainings.map(card).join('')}</div>`}
-      </section>
-      <section class="day-group ${folded.match ? 'folded' : ''}">
-        <div class="group-row">
-          ${groupHead('match', 'Matches', matches.length)}
-          ${admin ? `<button class="btn btn-gold" data-action="add-match">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add match</button>
-          <button class="btn btn-ghost" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} Add 5 test matches</button>` : ''}
-        </div>
-        ${folded.match ? '' : matches.length ? `<div class="day-grid matches">${matches.map(card).join('')}</div>`
-          : `<p class="muted empty-matches">No matches yet.${admin ? ' Add one on match day.' : ''}</p>`}
-      </section>
+      </section>` : ''}
+      ${matches.length ? `<section class="day-group ${folded.match ? 'folded' : ''}">
+        <div class="group-row">${groupHead('match', 'Matches', matches.length)}</div>
+        ${folded.match ? '' : `<div class="day-grid matches">${matches.map(card).join('')}</div>`}
+      </section>` : ''}
+      ${!trainings.length && !matches.length && !tests.length ? `<div class="empty st-empty"><p>No trainings or matches yet.${admin ? ' Add one with the buttons above.' : ''}</p></div>` : ''}
       ${tests.length ? `<section class="day-group ${folded.test ? 'folded' : ''}">
         <div class="group-row">
           ${groupHead('test', 'Test matches', tests.length)}
@@ -7195,7 +7194,7 @@ ${tabRows.map(r => {
     },
     async 'remove-training'(el) {
       const idx = state.trainings.findIndex(t => t.id === el.dataset.id);
-      if (idx < 0 || state.trainings.length <= 1) return;
+      if (idx < 0) return;
       const ok = await confirmDialog(`Remove Training ${idx + 1}?`, 'Its expenses and attendance will be removed.', 'Remove', true);
       if (!ok) return;
       const id = state.trainings[idx].id;

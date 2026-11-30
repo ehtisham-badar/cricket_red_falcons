@@ -219,9 +219,6 @@ public class LedgerService {
         List<TrainingDto> trainingDtos = trainings.findAll(BY_POSITION).stream()
                 .map(t -> new TrainingDto(t.getId(), t.getDesc()))
                 .toList();
-        if (trainingDtos.isEmpty()) {
-            trainingDtos = List.of(new TrainingDto("t1", ""));
-        }
 
         Map<String, List<ExpenseDto>> expenseMap = new LinkedHashMap<>();
         expenses.findAll(BY_POSITION).forEach(e -> expenseMap
@@ -385,16 +382,14 @@ public class LedgerService {
             throw new IllegalArgumentException("This file is not a valid ledger save file.");
         }
 
-        List<TrainingDto> trainingIn = in.trainings() == null ? List.of() : in.trainings();
+        // Without trainings (an older app), keep the stored ones; an empty list means the season has none.
+        List<TrainingDto> trainingIn = in.trainings() != null ? in.trainings()
+                : trainings.findAll(BY_POSITION).stream().map(t -> new TrainingDto(t.getId(), t.getDesc())).toList();
         List<Training> newTrainings = new ArrayList<>();
         Set<String> trainingIds = new HashSet<>();
         for (TrainingDto t : trainingIn) {
             if (t == null || blank(t.id()) || !trainingIds.add(t.id())) continue;
             newTrainings.add(new Training(t.id(), newTrainings.size(), nz(t.desc())));
-        }
-        if (newTrainings.isEmpty()) {
-            newTrainings.add(new Training("t1", 0, ""));
-            trainingIds.add("t1");
         }
 
         // Without matches (an older app), keep the stored ones.

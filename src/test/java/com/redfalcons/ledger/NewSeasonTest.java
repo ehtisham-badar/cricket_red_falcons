@@ -71,7 +71,7 @@ class NewSeasonTest {
         HttpResponse<String> started = send("POST", "/api/seasons/new", start.formatted(page), admin);
         assertThat(started.statusCode()).isEqualTo(200);
         assertThat(started.body()).contains("\"name\":\"HPL - Season 2\"").contains("\"ballsPerOver\":6").contains("\"shirts\":false").contains("\"divide\":false").contains("\"leagueUrl\":\"" + page + "\"")
-                .contains("Babar").doesNotContain("Rizwan").contains("\"matches\":[]").contains("\"stats\":{}").contains("\"matchCount\":7")
+                .contains("Babar").doesNotContain("Rizwan").contains("\"matches\":[]").contains("\"stats\":{}").contains("\"trainings\":[]").contains("\"matchCount\":7")
                 .contains("\"fee\":\"85000\"").contains("\"advance\":\"8000\"");
         // Season 2 starts without any of Season 1's money: no payments carried over.
         assertThat(started.body()).doesNotContain("carry-").doesNotContain("\"amount\":\"900\"");

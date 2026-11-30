@@ -197,7 +197,7 @@ public class SeasonService {
         em.clear();
         TournamentDto tour = new TournamentDto(name, req.fee() == null ? "" : req.fee(), req.advance() == null ? "" : req.advance(), List.of(),
                 req.matchCount() != null ? req.matchCount() : cur.tournament().matchCount());
-        ledger.save(new LedgerDto(cur.app(), cur.version(), cur.savedAt(), players, Map.of(), List.of(new TrainingDto("t1", "")),
+        ledger.save(new LedgerDto(cur.app(), cur.version(), cur.savedAt(), players, Map.of(), List.of(),
                 Map.of(), tour, settings, Map.of(), Map.of(), List.of(), Map.of(), List.of(), List.of()));
         // The old season's league is in the archive now; the new one starts from its own page (or none yet).
         ledger.setLeagueUrl(page);
