@@ -202,6 +202,7 @@ public class SeasonService {
         // The old season's league is in the archive now; the new one starts from its own page (or none yet).
         ledger.setLeagueUrl(page);
         league.startOver();
+        settingsRepo.save(new com.redfalcons.ledger.model.Setting(Season2Repair.DONE, "true")); // started properly: nothing to repair
         if (name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) news.welcomeSeason2Once(players.stream().map(PlayerDto::name).toList());
         return ledger.load();
     }
