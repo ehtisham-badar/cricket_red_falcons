@@ -2468,6 +2468,49 @@
     });
   }
 
+  // Season dues: what each player in this season's squad pays — the per-head share, less what the team owed them
+  // at the end of the last season (their pay back), plus what they still owed it. Whole rupees.
+  const DUES_BY = '2026-12-03';
+  async function duesImage() {
+    const last = (seasons || [])[0];
+    if (!last) throw new Error('No past season');
+    if (!seasonData[last.id]) seasonData[last.id] = normalize(await api('GET', '/api/seasons/' + encodeURIComponent(last.id)));
+    const prev = seasonData[last.id];
+    const stats = C.allStats(prev), tour = C.tournamentStats(prev, stats);
+    const net = {};
+    prev.players.forEach(p => { net[p.id] = Math.round(C.playerCalc(prev, p, stats, fmt, tour).net); });
+    const share = Math.round(C.num(state.tournament.advance)) || 8000;
+    const whole = n => fmt(Math.abs(n)).replace(/\.\d+$/, '');
+    let total = 0;
+    const rows = state.players.map(p => {
+      const n = net[p.id];
+      const due = share - (n || 0);
+      if (due > 0) total += due;
+      return {
+        name: p.name,
+        last: n == null ? { text: 'New this season', color: '#8d8a85' }
+          : n > 0 ? { text: `Pay back ${whole(n)} (−)`, color: '#e2b65c' }
+          : n < 0 ? { text: `Owes ${whole(n)} (+)`, color: '#ff6b6b' }
+          : { text: 'Settled', color: '#8d8a85' },
+        due: due > 0 ? { text: whole(due), color: '#f5eee2' } : { text: due < 0 ? `${whole(due)} back` : 'Nothing', color: '#e2b65c' }
+      };
+    });
+    const by = new Date(DUES_BY + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return window.RFBalanceImage.renderDues({
+      title: `${liveSeasonName()} · pay by ${by}`,
+      note: [`Each player's share is ${whole(share)}. Paid in full before the league starts.`,
+        `Pay back from ${last.name} comes off it; anything still owed is added.`, 'Money left over is returned once the league is over.'],
+      lastLabel: last.name.toUpperCase().replace(/^HPL - /, ''),
+      rows,
+      total: { label: `To collect · ${state.players.length} players`, text: whole(total) },
+      payTo: payTo(),
+      dateText: 'Updated ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      link: location.host,
+      logoSrc: 'img/logo.jpeg'
+    });
+  }
+  const DUES_IMAGE = { title: 'Season dues picture', alt: 'Season dues', shareTitle: 'Red Falcons season dues', fileName: () => `red-falcons-season-dues-${today()}.png` };
+
   const BALANCES_IMAGE = { title: 'Balances picture', alt: 'Team balances', shareTitle: 'Red Falcons balances', fileName: () => `red-falcons-balances-${today()}.png` };
 
   // ---------- Squad list for management ----------
@@ -3446,6 +3489,7 @@
     return `<div class="cb cb-money">
       ${pageHead('Money', `${C.leagueMatchCount(state) ? leagueName() + ' · ' : ''}${state.players.length} player${state.players.length === 1 ? '' : 's'} · ${realMatchCount()} match${realMatchCount() === 1 ? '' : 'es'}`,
         admin && state.players.length ? `<div class="share-row">
+          ${(seasons || []).length ? `<button class="btn btn-ghost" data-action="share-dues">${IMAGE_ICON} Season dues picture</button>` : ''}
           <button class="btn btn-gold" data-action="share-image">${IMAGE_ICON} Share as image</button></div>` : '')}
       ${myBalance()}
       ${leagueBlock()}
@@ -7312,6 +7356,19 @@ ${tabRows.map(r => {
     },
     'share-player'(el) { const p = findPlayer(el.dataset.id); if (p) openWhatsApp(playerMessage(p), p.phone); },
     'copy-player'(el) { const p = findPlayer(el.dataset.id); if (p) copyText(playerMessage(p)); },
+    async 'share-dues'(el) {
+      const label = el.innerHTML;
+      el.disabled = true;
+      el.textContent = 'Creating…';
+      try {
+        showImageDialog(await duesImage(), DUES_IMAGE);
+      } catch (e) {
+        toast('Could not create the picture.');
+      } finally {
+        el.disabled = false;
+        el.innerHTML = label;
+      }
+    },
     async 'share-image'(el) {
       const label = el.innerHTML;
       el.disabled = true;

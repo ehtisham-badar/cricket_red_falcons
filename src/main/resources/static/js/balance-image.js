@@ -939,5 +939,96 @@
     }
   }
 
-  root.RFBalanceImage = { renderTable, render, renderXI, renderSquad, renderAwards, renderNews };
+  /**
+   * What each player pays for a new season: their share, less what the team owed them from the last season, plus
+   * what they still owed it. o.rows: [{ name, last: { text, color }, due: { text, color } }]; o.title (the deadline
+   * line), o.note, o.total ({ label, text }), o.payTo, o.dateText, o.link, o.logoSrc.
+   */
+  async function renderDues(o) {
+    await ensureFonts();
+    const logo = await loadImage(o.logoSrc);
+    const headerH = 300, introH = 150, HEAD_H = 64, ROW_H = 66;
+    const PAY_H = o.payTo && o.payTo.length ? 200 : 0;
+    const tableTop = headerH + introH;
+    const H = tableTop + HEAD_H + (o.rows.length + 1) * ROW_H + 30 + PAY_H + 170;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'middle';
+    drawHeader(ctx, H, logo, 'CRICKET CLUB · SEASON DUES', o.dateText, headerH);
+
+    ctx.fillStyle = C.gold;
+    ctx.font = `800 26px ${BODY}`;
+    spaced(ctx, o.title.toUpperCase(), PAD, headerH + 30, 3);
+    ctx.fillStyle = C.text;
+    ctx.font = `600 24px ${BODY}`;
+    (o.note || []).forEach((line, i) => ctx.fillText(fit(ctx, line, W - PAD * 2), PAD, headerH + 76 + i * 34));
+
+    const lastX = W - PAD - 300, dueX = W - PAD - 16;
+    ctx.fillStyle = C.muted;
+    ctx.font = `700 20px ${BODY}`;
+    spaced(ctx, 'PLAYER', PAD + 16, tableTop + HEAD_H / 2, 2);
+    ctx.textAlign = 'right';
+    ctx.fillText(o.lastLabel || 'LAST SEASON', lastX, tableTop + HEAD_H / 2);
+    ctx.fillText('TO PAY', dueX, tableTop + HEAD_H / 2);
+    ctx.textAlign = 'left';
+
+    let y = tableTop + HEAD_H;
+    o.rows.forEach((r, i) => {
+      if (i % 2 === 0) { ctx.fillStyle = C.card; roundRect(ctx, PAD, y, W - PAD * 2, ROW_H - 6, 14); ctx.fill(); }
+      const cy = y + (ROW_H - 6) / 2;
+      ctx.fillStyle = C.text;
+      ctx.font = `700 28px ${BODY}`;
+      ctx.fillText(fit(ctx, r.name, lastX - PAD - 220), PAD + 16, cy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = r.last.color || C.settled;
+      ctx.font = `600 24px ${BODY}`;
+      ctx.fillText(r.last.text, lastX, cy);
+      ctx.fillStyle = r.due.color || C.text;
+      ctx.font = `800 30px ${BODY}`;
+      ctx.fillText(r.due.text, dueX, cy);
+      ctx.textAlign = 'left';
+      y += ROW_H;
+    });
+    ctx.fillStyle = C.line;
+    ctx.fillRect(PAD, y + 2, W - PAD * 2, 2);
+    const ty = y + 6 + (ROW_H - 6) / 2;
+    ctx.fillStyle = C.gold;
+    ctx.font = `800 28px ${BODY}`;
+    ctx.fillText(o.total.label, PAD + 16, ty);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C.goldLight;
+    ctx.font = `800 32px ${BODY}`;
+    ctx.fillText(o.total.text, dueX, ty);
+    ctx.textAlign = 'left';
+    y += ROW_H + 30;
+
+    if (PAY_H) {
+      roundRect(ctx, PAD, y, W - PAD * 2, PAY_H - 30, 18);
+      ctx.fillStyle = 'rgba(226,182,92,0.07)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226,182,92,0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = C.gold;
+      ctx.font = `800 20px ${BODY}`;
+      spaced(ctx, 'PAY TO', PAD + 28, y + 34, 3);
+      const cw = (W - PAD * 2 - 56) / o.payTo.length;
+      o.payTo.forEach((f, i) => {
+        const cx = PAD + 28 + i * cw;
+        ctx.fillStyle = C.muted;
+        ctx.font = `800 15px ${BODY}`;
+        spaced(ctx, f.label.toUpperCase(), cx, y + 78, 1.5);
+        ctx.fillStyle = C.text;
+        ctx.font = `800 30px ${BODY}`;
+        ctx.fillText(fit(ctx, f.value, cw - 20), cx, y + 120);
+      });
+      y += PAY_H;
+    }
+    drawFooter(ctx, y, 'Red Falcons', o.link || '');
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  root.RFBalanceImage = { renderTable, render, renderXI, renderSquad, renderAwards, renderNews, renderDues };
 })(this);
