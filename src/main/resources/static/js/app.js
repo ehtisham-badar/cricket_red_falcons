@@ -2481,11 +2481,9 @@
     prev.players.forEach(p => { net[p.id] = Math.round(C.playerCalc(prev, p, stats, fmt, tour).net); });
     const share = Math.round(C.num(state.tournament.advance)) || 8000;
     const whole = n => fmt(Math.abs(n)).replace(/\.\d+$/, '');
-    let total = 0;
     const rows = state.players.map(p => {
       const n = net[p.id];
       const due = share - (n || 0);
-      if (due > 0) total += due;
       return {
         name: p.name,
         last: n == null ? { text: 'New this season', color: '#8d8a85' }
@@ -2502,7 +2500,6 @@
         `Pay back from ${last.name} comes off it; anything still owed is added.`, 'Money left over is returned once the league is over.'],
       lastLabel: last.name.toUpperCase().replace(/^HPL - /, ''),
       rows,
-      total: { label: `To collect · ${state.players.length} players`, text: whole(total) },
       payTo: payTo(),
       dateText: 'Updated ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
       link: location.host,

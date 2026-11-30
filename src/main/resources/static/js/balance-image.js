@@ -942,7 +942,7 @@
   /**
    * What each player pays for a new season: their share, less what the team owed them from the last season, plus
    * what they still owed it. o.rows: [{ name, last: { text, color }, due: { text, color } }]; o.title (the deadline
-   * line), o.note, o.total ({ label, text }), o.payTo, o.dateText, o.link, o.logoSrc.
+   * line), o.note, o.total ({ label, text }, optional), o.payTo, o.dateText, o.link, o.logoSrc.
    */
   async function renderDues(o) {
     await ensureFonts();
@@ -950,7 +950,7 @@
     const headerH = 300, introH = 150, HEAD_H = 64, ROW_H = 66;
     const PAY_H = o.payTo && o.payTo.length ? 200 : 0;
     const tableTop = headerH + introH;
-    const H = tableTop + HEAD_H + (o.rows.length + 1) * ROW_H + 30 + PAY_H + 170;
+    const H = tableTop + HEAD_H + o.rows.length * ROW_H + (o.total ? ROW_H : 0) + 30 + PAY_H + 170;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -991,18 +991,21 @@
       ctx.textAlign = 'left';
       y += ROW_H;
     });
-    ctx.fillStyle = C.line;
-    ctx.fillRect(PAD, y + 2, W - PAD * 2, 2);
-    const ty = y + 6 + (ROW_H - 6) / 2;
-    ctx.fillStyle = C.gold;
-    ctx.font = `800 28px ${BODY}`;
-    ctx.fillText(o.total.label, PAD + 16, ty);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = C.goldLight;
-    ctx.font = `800 32px ${BODY}`;
-    ctx.fillText(o.total.text, dueX, ty);
-    ctx.textAlign = 'left';
-    y += ROW_H + 30;
+    if (o.total) {
+      ctx.fillStyle = C.line;
+      ctx.fillRect(PAD, y + 2, W - PAD * 2, 2);
+      const ty = y + 6 + (ROW_H - 6) / 2;
+      ctx.fillStyle = C.gold;
+      ctx.font = `800 28px ${BODY}`;
+      ctx.fillText(o.total.label, PAD + 16, ty);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = C.goldLight;
+      ctx.font = `800 32px ${BODY}`;
+      ctx.fillText(o.total.text, dueX, ty);
+      ctx.textAlign = 'left';
+      y += ROW_H;
+    }
+    y += 30;
 
     if (PAY_H) {
       roundRect(ctx, PAD, y, W - PAD * 2, PAY_H - 30, 18);
