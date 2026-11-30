@@ -156,6 +156,22 @@ public class NewsService {
 
             Congratulations, Falcons! 🦅🔥""";
 
+    /** A season has been archived: the current season's posts go with it, and the next season's News starts empty. */
+    @Transactional
+    public void moveToSeason(String seasonId) {
+        posts.findAll().stream().filter(p -> p.getSeasonId() == null).forEach(p -> p.setSeasonId(seasonId));
+    }
+
+    /**
+     * Once, for a Season 2 started before News was per season: every post from before Season 1 was archived goes
+     * with Season 1; posts made since (the Season 2 welcome) stay in Season 2.
+     */
+    @Transactional
+    public void moveOlderToSeason(String seasonId, String archivedAt) {
+        posts.findAll().stream().filter(p -> p.getSeasonId() == null && p.getCreatedAt().compareTo(archivedAt) < 0)
+                .forEach(p -> p.setSeasonId(seasonId));
+    }
+
     private static final String SEASON2_WELCOMED = "newsSeason2Welcome";
 
     /**
@@ -199,10 +215,16 @@ public class NewsService {
 
             Let's train hard, back each other on and off the field, and make every Saturday count. Proud to have every one of you in this squad. Let's fly higher this season, Falcons! 🦅🔥""";
 
-    /** Pinned first, then newest first. */
+    /** The current season's posts, pinned first, then newest first. */
     @Transactional(readOnly = true)
     public List<NewsPost> list() {
-        return posts.findAll().stream()
+        return list(null);
+    }
+
+    /** One season's posts ({@code seasonId} null for the current season), pinned first, then newest first. */
+    @Transactional(readOnly = true)
+    public List<NewsPost> list(String seasonId) {
+        return posts.findAll().stream().filter(p -> java.util.Objects.equals(p.getSeasonId(), seasonId))
                 .sorted(Comparator.comparing(NewsPost::isPinned).reversed().thenComparing(NewsPost::getCreatedAt, Comparator.reverseOrder()))
                 .toList();
     }

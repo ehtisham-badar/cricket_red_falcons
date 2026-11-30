@@ -33,9 +33,10 @@ public class NewsController {
         }
     }
 
+    /** The current season's news, or with {@code season} an archived season's. */
     @GetMapping
-    public List<Row> list() {
-        return news.list().stream().map(Row::of).toList();
+    public List<Row> list(@org.springframework.web.bind.annotation.RequestParam(required = false) String season) {
+        return news.list(season == null || season.isBlank() ? null : season).stream().map(Row::of).toList();
     }
 
     @PostMapping

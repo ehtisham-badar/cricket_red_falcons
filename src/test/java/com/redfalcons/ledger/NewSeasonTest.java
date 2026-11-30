@@ -55,6 +55,7 @@ class NewSeasonTest {
         assertThat(send("PUT", "/api/ledger", SEASON_1, admin).statusCode()).isEqualTo(200);
         // Season 1 had no format setting: it was the Hundred, 5 balls an over.
         assertThat(send("GET", "/api/ledger", null, admin).body()).contains("\"ballsPerOver\":5").contains("\"shirts\":true").contains("\"divide\":true");
+        assertThat(send("POST", "/api/news", "{\"title\":\"Season 1 final\",\"tag\":\"\",\"body\":\"Well played\",\"pinned\":false}", admin).statusCode()).isIn(200, 201);
         PlayerLogins logins = new PlayerLogins(port, "test-key");
         String rizwan = logins.token("p2");
 
@@ -76,6 +77,7 @@ class NewSeasonTest {
         assertThat(started.body()).doesNotContain("carry-").doesNotContain("\"amount\":\"900\"");
         // Season 2's welcome: pinned, with the poster and the squad that carries on.
         String news = send("GET", "/api/news", null, null).body();
+        assertThat(news).doesNotContain("Season 1 final");
         assertThat(news).contains("Welcome to HPL Season 2").contains("img/news/hpl-season-2.jpg").contains("• Babar").doesNotContain("• Rizwan")
                 .contains("around Rs 8,000");
 
@@ -88,6 +90,9 @@ class NewSeasonTest {
         // The admin can switch shirts back on for Season 2.
         assertThat(send("PUT", "/api/ledger", "{\"players\":[{\"id\":\"p1\",\"name\":\"Babar\",\"att\":{}}],\"settings\":{\"shirts\":true}}", admin).statusCode()).isEqualTo(200);
         assertThat(send("GET", "/api/ledger", null, admin).body()).contains("\"shirts\":true").contains("\"divide\":false");
+        // Season 1's News went with it.
+        String oldNews = send("GET", "/api/news?season=" + id, null, null).body();
+        assertThat(oldNews).contains("Season 1 final").doesNotContain("Welcome to HPL Season 2");
         assertThat(season1).contains("Rizwan").contains("03001234567").contains("\"ballsPerOver\":5").contains("\"id\":\"m1\"").contains("\"wickets\":2");
         assertThat(send("GET", "/api/seasons/" + id + "/league", null, admin).body()).contains("\"available\":false");
 

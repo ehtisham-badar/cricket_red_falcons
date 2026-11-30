@@ -33,6 +33,10 @@ public class NewsPost {
     @Column(name = "player_id", length = 64)
     private String playerId;
 
+    /** The archived season this post belongs to, or null for the current season's. */
+    @Column(name = "season_id", length = 64)
+    private String seasonId;
+
     /** A picture shown with the post (a path under the app, such as a league poster), or null. */
     @Column(length = 200)
     private String image;
@@ -62,6 +66,8 @@ public class NewsPost {
     public void setPlayerId(String playerId) { this.playerId = playerId; }
     public String getPlayerId() { return playerId; }
     public void setImage(String image) { this.image = image; }
+    public String getSeasonId() { return seasonId; }
+    public void setSeasonId(String seasonId) { this.seasonId = seasonId; }
     public String getImage() { return image; }
     public String getId() { return id; }
     public String getTitle() { return title; }

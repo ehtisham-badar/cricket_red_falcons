@@ -180,7 +180,8 @@ public class SeasonService {
         LedgerDto cur = ledger.load();
         String archiveName = req.archiveName() == null || req.archiveName().isBlank()
                 ? (cur.tournament().name().isBlank() ? "Season" : cur.tournament().name()) : req.archiveName();
-        archive(archiveName);
+        SeasonInfo old = archive(archiveName);
+        news.moveToSeason(old.id()); // the old season's News goes with it
 
         Set<String> keep = new HashSet<>(req.keep() == null ? List.of() : req.keep());
         List<PlayerDto> players = cur.players().stream().filter(p -> keep.contains(p.id())).map(p -> new PlayerDto(
@@ -217,6 +218,20 @@ public class SeasonService {
         if (!name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) return;
         settingsRepo.save(new com.redfalcons.ledger.model.Setting(LedgerService.SHIRTS_ON, "false"));
         settingsRepo.save(new com.redfalcons.ledger.model.Setting(LedgerService.DIVIDE_ON, "false"));
+    }
+
+    /** Once: News of a Season 2 started before News was per season goes with Season 1 (see NewsService). */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    @Transactional
+    public void season1NewsOnce() {
+        if (settingsRepo.existsById("newsPerSeason")) return;
+        String name = settingsRepo.findById("tournamentName").map(com.redfalcons.ledger.model.Setting::getValue).orElse("");
+        List<Season> all = seasons.findAll(Sort.by(Sort.Direction.DESC, "archivedAt"));
+        if (!all.isEmpty() && name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) {
+            news.moveOlderToSeason(all.get(0).getId(), all.get(0).getArchivedAt());
+        }
+        // Before Season 2 starts there is nothing to move: starting it moves the News then.
+        if (!all.isEmpty()) settingsRepo.save(new com.redfalcons.ledger.model.Setting("newsPerSeason", "true"));
     }
 
     @Transactional

@@ -711,6 +711,8 @@
   // The Tournament tab follows the season on screen: forget the other season's league, squads and scorecards.
   function resetLeague() {
     statsAll = false;
+    news = null;     // News is per season too
+    newsDraft = null;
     hpl = null;
     hplSquads = null;
     scorecardReport = [];
@@ -1410,8 +1412,13 @@
       <div class="sheet-body lu">${squadHtml}${tiles ? `<h3 class="sub">League</h3>${tiles}` : ''}${gamesHtml}${starsHtml}</div>`;
   }
 
+  // News is per season: the current season's, or the open archived season's.
   async function loadNews() {
-    try { news = await api('GET', '/api/news'); } catch { news = news || []; }
+    const want = archive && archive.id;
+    let got;
+    try { got = await api('GET', '/api/news' + (want ? '?season=' + encodeURIComponent(want) : '')); } catch { got = news || []; }
+    if ((archive && archive.id) !== want) return; // switched season meanwhile
+    news = got;
     if (tab === 'news') render();
   }
 
