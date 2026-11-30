@@ -59,7 +59,7 @@ class NewSeasonTest {
         String rizwan = logins.token("p2");
 
         String start = """
-                {"archiveName":"HPL - Season 1","name":"HPL - Season 2","ballsPerOver":6,"keep":["p1"],"leagueUrl":"%s","fee":"85000","advance":"8000","carry":{"p1":"350","p2":"900"}}""";
+                {"archiveName":"HPL - Season 1","name":"HPL - Season 2","ballsPerOver":6,"keep":["p1"],"leagueUrl":"%s","fee":"85000","advance":"8000"}""";
         assertThat(send("POST", "/api/seasons/new", start.formatted(""), null).statusCode()).isEqualTo(403);
         // A link that isn't Crickslab's is refused, and nothing is archived or cleared.
         assertThat(send("POST", "/api/seasons/new", start.formatted("https://example.com/hpl"), admin).statusCode()).isEqualTo(400);
@@ -72,9 +72,8 @@ class NewSeasonTest {
         assertThat(started.body()).contains("\"name\":\"HPL - Season 2\"").contains("\"ballsPerOver\":6").contains("\"leagueUrl\":\"" + page + "\"")
                 .contains("Babar").doesNotContain("Rizwan").contains("\"matches\":[]").contains("\"stats\":{}").contains("\"matchCount\":7")
                 .contains("\"fee\":\"85000\"").contains("\"advance\":\"8000\"");
-        // Babar's Season 1 pay back is his first Season 2 payment; Rizwan didn't carry on, so his stays in Season 1.
-        assertThat(started.body()).contains("\"id\":\"carry-p1\"").contains("\"amount\":\"350\"").contains("Pay back carried over from HPL - Season 1")
-                .doesNotContain("carry-p2");
+        // Season 2 starts without any of Season 1's money: no payments carried over.
+        assertThat(started.body()).doesNotContain("carry-").doesNotContain("\"amount\":\"900\"");
         // Season 2's welcome: pinned, with the poster and the squad that carries on.
         String news = send("GET", "/api/news", null, null).body();
         assertThat(news).contains("Welcome to HPL Season 2").contains("img/news/hpl-season-2.jpg").contains("• Babar").doesNotContain("• Rizwan")

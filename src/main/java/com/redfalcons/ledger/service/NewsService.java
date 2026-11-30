@@ -165,7 +165,8 @@ public class NewsService {
     @Transactional
     public void welcomeSeason2Once(List<String> squad) {
         if (settings.existsById(SEASON2_WELCOMED)) return;
-        String names = squad.isEmpty() ? "" : String.join("\n", squad.stream().map(n -> "• " + n).toList()) + "\n";
+        String names = squad.isEmpty() ? "The squad will be announced here very soon.\n"
+                : String.join("\n", squad.stream().map(n -> "• " + n).toList()) + "\n";
         NewsPost post = new NewsPost(UUID.randomUUID().toString(), SEASON2_TITLE, "Season 2", SEASON2_BODY.replace("{squad}", names),
                 true, Instant.now().toString());
         post.setImage(SEASON2_POSTER);

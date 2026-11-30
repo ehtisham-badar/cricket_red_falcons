@@ -98,7 +98,7 @@
     <nav class="tabs" id="tabs" aria-label="Sections"></nav>
     <div class="who">
       <span id="save-status" class="save-status" aria-live="polite"></span>
-      <button id="season-chip" class="season-chip" data-action="open-seasons" title="Seasons" aria-label="Pick a season" hidden></button>
+      <button id="season-chip" class="season-chip" data-action="open-seasons" title="Seasons" aria-label="Pick a season" aria-haspopup="menu" aria-expanded="false" hidden></button>
       <span id="who-badge" class="who-badge"></span>
       <button class="icon-btn lang-btn" data-lang-toggle title="Language" aria-label="Language"></button>
       <button class="icon-btn bell" id="bell" data-action="open-inbox" title="Notifications" aria-label="Notifications" hidden>
@@ -109,6 +109,7 @@
       </button>
     </div>
   </header>
+  <div id="season-menu" class="season-menu" role="menu" hidden></div>
 
   <main id="view" class="view"></main>
 </div>
@@ -125,6 +126,6 @@
 <script src="js/i18n.js?v=6"></script>
 <script src="js/calc.js?v=8"></script>
 <script src="js/balance-image.js?v=11"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

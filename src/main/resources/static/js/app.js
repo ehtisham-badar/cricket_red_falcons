@@ -761,6 +761,18 @@
     </div>`;
   }
 
+  // The season dropdown under the trophy chip in the top bar: every season, newest first.
+  let seasonMenu = false;
+  function seasonMenuHtml() {
+    const item = (id, name, sub, on) => `<button class="season-opt ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on}" data-action="${id ? 'open-season' : 'leave-season'}" ${id ? `data-id="${esc(id)}"` : ''}>
+        <span class="season-text"><strong>${esc(name)}</strong><small>${sub}</small></span>${on ? `<span class="season-on">${icon('<path d="M20 6 9 17l-5-5"/>', 16)}</span>` : ''}</button>`;
+    return `<div class="season-menu-head">Seasons</div>
+      ${item(null, liveSeasonName(), 'Current season', !archive)}
+      ${(seasons || []).map(x => item(x.id, x.name, `Ended ${esc(formatDate(localDay(x.archivedAt)))} · read-only`, !!archive && archive.id === x.id)).join('')}
+      ${(seasons || []).length && statsVisible() ? `<button class="season-menu-link" data-action="season-all-stats">${icon('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>', 16)} All seasons’ stats combined</button>` : ''}
+      ${realAdmin() && !archive ? `<button class="season-menu-link" data-action="new-series">${icon('<path d="M12 5v14M5 12h14"/>', 16)} Start a new season…</button>` : ''}`;
+  }
+
   // The season picker (the trophy chip in the top bar): the current season and every past one.
   function sheetSeasons() {
     const row = (id, name, sub, on) => `<li><button class="season-opt ${on ? 'on' : ''}" data-action="${id ? 'open-season' : 'leave-season'}" ${id ? `data-id="${esc(id)}"` : ''} ${on ? 'aria-current="true"' : ''}>
@@ -827,33 +839,15 @@
         <label class="ns-url"><span>Tournament page on Crickslab <small class="muted">optional, you can add it later in Settings</small></span>
           <input class="field" type="url" value="${esc(f.leagueUrl)}" placeholder="https://crickslab.com/match-central/tournament-details/…" data-input="ns-leagueUrl" data-focus="ns-url" autocomplete="off"></label>
         <h3 class="sub">Who’s available for ${esc(f.name.trim() || 'the new season')}? <span class="muted">${n} of ${state.players.length}</span></h3>
-        <p class="muted">Ticked players carry on with their profiles and photos. The rest stay in ${esc(f.archiveName.trim() || 'the past season')} and you can add them back any time from Team → Previous squad members.</p>
+        <p class="muted">Ticked players carry on with their profiles and photos. You can also leave everyone unticked and add players later from Team → Add players from past seasons.</p>
         <div class="ns-all"><button class="btn btn-ghost small" data-action="ns-all">Select all</button><button class="btn btn-ghost small" data-action="ns-none">Clear</button></div>
         <ul class="ns-list">${state.players.map(p => `<li><label class="ns-pick ${f.keep.has(p.id) ? 'on' : ''}">
             <input type="checkbox" ${f.keep.has(p.id) ? 'checked' : ''} data-action="ns-keep" data-id="${esc(p.id)}">${avatar(p, 30)}
             <span><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'}</small></span></label></li>`).join('')}</ul>
-        ${(() => {
-          const carry = carryOver(f.keep);
-          const ids = Object.keys(carry);
-          return ids.length ? `<div class="ns-clears ns-carry"><strong>Pay back carried into ${esc(f.name.trim() || 'the new season')}</strong>
-            <small>The team owes these ticked players money from ${esc(f.archiveName.trim() || 'this season')}. It goes in as their first payment, so it comes off their share.</small>
-            <ul>${ids.map(id => `<li><span>${esc(findPlayer(id).name)}</span><strong>${fmt(+carry[id])}</strong></li>`).join('')}</ul></div>` : '';
-        })()}
-        <div class="ns-clears"><strong>Starts empty</strong><small>Attendance, payments, expenses, matches, Playing XIs, stats, orders and payments to management. Trainings start again at Training 1.${/season\s*0?2$/i.test(f.name.trim()) ? ' A pinned welcome post with the HPL poster and the squad goes up on News.' : ''}</small></div>
+        <div class="ns-clears"><strong>Starts empty</strong><small>No history comes along: attendance, payments and balances, expenses, matches, Playing XIs, stats, orders and payments to management all start fresh. Trainings start again at Training 1.${/season\s*0?2$/i.test(f.name.trim()) ? ' A pinned welcome post with the HPL poster and the squad goes up on News.' : ''}</small></div>
         ${f.err ? `<p class="login-error">${esc(f.err)}</p>` : ''}
         <button class="btn btn-gold btn-block" data-action="ns-start" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Starting…' : `Keep ${esc(f.archiveName.trim() || 'this season')} &amp; start ${esc(f.name.trim() || 'the new season')}`}</button>
       </div>`;
-  }
-
-  // What the team owes each ticked player now (their pay back), carried into the new season as a payment.
-  function carryOver(keep) {
-    const stats = C.allStats(state), tour = C.tournamentStats(state, stats);
-    const out = {};
-    state.players.filter(p => keep.has(p.id)).forEach(p => {
-      const net = C.playerCalc(state, p, stats, fmt, tour).net;
-      if (net > 0) out[p.id] = String(C.round2(net));
-    });
-    return out;
   }
 
   async function startNewSeason() {
@@ -861,16 +855,16 @@
     if (!f || f.busy) return;
     f.err = !f.name.trim() ? 'Give the new season a name.'
       : f.leagueUrl.trim() && !CRICKSLAB_PAGE.test(f.leagueUrl.trim()) ? 'Paste the tournament’s page link from crickslab.com, or leave it empty.'
-      : !f.keep.size ? 'Tick at least one player who carries on (you can add more later).' : '';
+ : '';
     if (f.err) { render(); return; }
-    const ok = await confirmDialog(`Start ${f.name.trim()}?`, `${f.archiveName.trim() || 'This season'} is kept under Seasons, then the ledger starts empty for ${f.name.trim()} with ${f.keep.size} player${f.keep.size === 1 ? '' : 's'}.`, 'Start new season');
+    const ok = await confirmDialog(`Start ${f.name.trim()}?`, `${f.archiveName.trim() || 'This season'} is kept under Seasons, then the ledger starts empty for ${f.name.trim()} with ${f.keep.size ? `${f.keep.size} player${f.keep.size === 1 ? '' : 's'}` : 'no players yet (add them from Team)'}. Nothing from ${f.archiveName.trim() || 'this season'}’s money or history comes along.`, 'Start new season');
     if (!ok) return;
     f.busy = true;
     render();
     try {
       if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
       const d = await api('POST', '/api/seasons/new', { archiveName: f.archiveName.trim(), name: f.name.trim(), ballsPerOver: f.ballsPerOver,
-        leagueUrl: f.leagueUrl.trim(), keep: [...f.keep], fee: cleanNumber(f.fee), advance: cleanNumber(f.advance), carry: carryOver(f.keep) });
+        leagueUrl: f.leagueUrl.trim(), keep: [...f.keep], fee: cleanNumber(f.fee), advance: cleanNumber(f.advance) });
       state = normalize(d);
       nsForm = null;
       sheet = null;
@@ -890,6 +884,7 @@
   // ---------- previous squad members (admin): players of past seasons who aren't in this squad ----------
   let pastPlayers = null;     // [{ player, seasons: [names] }] from the server; null until loaded
   let pastLoading = false;
+  const pastPick = new Set();  // ticked in Team → Add players from past seasons
 
   async function loadPastPlayers() {
     if (pastLoading) return;
@@ -904,15 +899,20 @@
     if (pastPlayers === null) { loadPastPlayers(); return ''; }
     const ids = new Set(state.players.map(p => p.id));
     const list = pastPlayers.filter(x => !ids.has(x.player.id));
+    [...pastPick].forEach(id => { if (!list.some(x => x.player.id === id)) pastPick.delete(id); });
+    if (!list.length) return '';
+    const n = pastPick.size;
     return `<section class="panel past-panel">
-      <div class="panel-head"><h3>Previous squad members <span class="muted">${list.length}</span></h3>
-        <p class="muted">Players from past seasons who aren’t in this squad. Add the ones who are available; their profile, photo and sign-in come back with them.</p></div>
-      ${list.length ? `<ul class="past-list">${list.map(x => {
+      <div class="panel-head"><h3>Add players from past seasons <span class="muted">${list.length} not in ${esc(liveSeasonName())}</span></h3>
+        <p class="muted">Tick who’s available for ${esc(liveSeasonName())} and add them. Their profile, photo and sign-in come back with them; nothing from earlier seasons’ money comes along.</p></div>
+      <div class="ns-all"><button class="btn btn-ghost small" data-action="past-pick-all">Select all</button><button class="btn btn-ghost small" data-action="past-pick-none" ${n ? '' : 'disabled'}>Clear</button></div>
+      <ul class="ns-list">${list.map(x => {
         const p = normalize({ players: [x.player] }).players[0];
-        return `<li>${avatar(p, 34)}<span class="season-text"><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'} · ${x.seasons.map(esc).join(', ')}</small></span>
-          <button class="btn btn-ghost small" data-action="past-add" data-id="${esc(p.id)}">Add to squad</button></li>`;
-      }).join('')}</ul>${list.length > 1 ? '<button class="btn btn-ghost btn-block" data-action="past-add-all">Add all of them</button>' : ''}`
-        : '<p class="muted season-empty">Everyone from past seasons is in this squad.</p>'}
+        const on = pastPick.has(p.id);
+        return `<li><label class="ns-pick ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} data-action="past-pick" data-id="${esc(p.id)}">${avatar(p, 30)}
+          <span><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'} · ${x.seasons.map(esc).join(', ')}</small></span></label></li>`;
+      }).join('')}</ul>
+      <button class="btn btn-primary btn-block" data-action="past-add-picked" ${n ? '' : 'disabled'}>${n ? `Add ${n} player${n === 1 ? '' : 's'} to ${esc(liveSeasonName())}` : 'Tick players to add them'}</button>
     </section>`;
   }
 
@@ -922,6 +922,7 @@
     const back = (pastPlayers || []).filter(x => want.has(x.player.id) && !have.has(x.player.id))
       .map(x => ({ ...normalize({ players: [x.player] }).players[0], att: {}, payments: [], divide: false }));
     if (!back.length) return;
+    back.forEach(p => pastPick.delete(p.id));
     state.players.push(...back);
     commit();
     toast(back.length === 1 ? `${back[0].name} is back in the squad.` : `${back.length} players are back in the squad.`);
@@ -2296,9 +2297,20 @@
     };
     const chip = $('#season-chip');
     if (chip) {
-      chip.hidden = !(seasons || []).length;
+      chip.hidden = false;
+      chip.setAttribute('aria-expanded', String(seasonMenu));
       chip.innerHTML = `${icon('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>', 14)}<span>${esc(archive ? archive.name : liveSeasonName())}</span>${icon('<path d="m6 9 6 6 6-6"/>', 14)}`;
       chip.classList.toggle('past', !!archive);
+    }
+    const menu = $('#season-menu');
+    if (menu) {
+      menu.hidden = !seasonMenu;
+      menu.innerHTML = seasonMenu ? seasonMenuHtml() : '';
+      if (seasonMenu && chip) {
+        const r = chip.getBoundingClientRect();
+        menu.style.top = Math.round(r.bottom + 8) + 'px';
+        menu.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + 'px';
+      }
     }
     $('#who-badge').innerHTML = isAdmin()
       ? `<span class="badge badge-admin">${icon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>', 14)} Admin</span>`
@@ -4804,6 +4816,7 @@
       ${pageHead('Team', `${state.players.length} in the squad`, admin && state.players.length ? `<div class="share-row">
           ${state.players.some(C.dividesMoney) ? '<button class="btn btn-ghost" data-action="divide-off-all">Turn off Divide money for everyone</button>' : ''}
           <button class="btn btn-gold" data-action="share-squad">${IMAGE_ICON} Send squad list to management</button></div>` : '')}
+      ${pastPlayersPanel()}
       <div class="players-layout">
         <section class="panel">
           <div class="player-head"><span>Sr.</span><span>Name</span><span>Role</span><span>Tournament</span><span>Divide</span><span>Shirt</span></div>
@@ -4814,8 +4827,7 @@
           <textarea id="add-names" class="field textarea" rows="7" placeholder="Babar&#10;Rizwan&#10;Shaheen, Naseem" data-focus="add-names">${esc(draftNames)}</textarea>
           <button class="btn btn-primary btn-block" data-action="add-players">Add to squad</button>
         </section>` : ''}
-      </div>
-      ${pastPlayersPanel()}`;
+      </div>`;
   }
 
   function viewSettings() {
@@ -6796,16 +6808,26 @@ ${tabRows.map(r => {
         el.disabled = false;
       }
     },
-    'open-season'(el) { if (archive && archive.id === el.dataset.id) { sheet = null; render(); } else openSeason(el.dataset.id); },
-    'leave-season'() { if (!archive) { sheet = null; render(); } else leaveSeason(); },
-    'open-seasons'() { sheet = { type: 'seasons' }; render(); },
+    'open-season'(el) { seasonMenu = false; if (archive && archive.id === el.dataset.id) { sheet = null; render(); } else openSeason(el.dataset.id); },
+    'leave-season'() { seasonMenu = false; if (!archive) { sheet = null; render(); } else leaveSeason(); },
+    'open-seasons'() { seasonMenu = !seasonMenu; render(); },
+    async 'season-all-stats'() {
+      seasonMenu = false;
+      if (archive) await leaveSeason();
+      statsAll = true;
+      tab = 'stats';
+      render();
+      animateView();
+    },
     'ns-format'(el) { if (nsForm) { nsForm.ballsPerOver = +el.dataset.v; render(); } },
     'ns-all'() { if (nsForm) { state.players.forEach(p => nsForm.keep.add(p.id)); render(); } },
     'ns-none'() { if (nsForm) { nsForm.keep.clear(); render(); } },
     'ns-keep'(el) { if (!nsForm) return; const id = el.dataset.id; nsForm.keep.has(id) ? nsForm.keep.delete(id) : nsForm.keep.add(id); render(); },
     'ns-start'() { startNewSeason(); },
-    'past-add'(el) { if (isAdmin()) addPastPlayers([el.dataset.id]); },
-    'past-add-all'() { if (isAdmin()) addPastPlayers((pastPlayers || []).map(x => x.player.id)); },
+    'past-pick'(el) { const id = el.dataset.id; pastPick.has(id) ? pastPick.delete(id) : pastPick.add(id); render(); },
+    'past-pick-all'() { (pastPlayers || []).forEach(x => pastPick.add(x.player.id)); render(); },
+    'past-pick-none'() { pastPick.clear(); render(); },
+    'past-add-picked'() { if (isAdmin()) addPastPlayers([...pastPick]); },
     async 'save-league-url'() {
       if (!isAdmin() || leagueDraft === null) return;
       const v = leagueDraft.trim();
@@ -7187,7 +7209,7 @@ ${tabRows.map(r => {
     },
     export() { exportBackup(); },
     import() { $('#import-file').click(); },
-    'new-series'() { if (isAdmin()) openNewSeason(); },
+    'new-series'() { seasonMenu = false; if (isAdmin()) openNewSeason(); },
     async 'clear-all'() {
       const ok = await confirmDialog('Clear everything?', 'This removes all players, trainings, expenses, the tournament fee and payments. Save a backup first if you might need it.', 'Clear all', true);
       if (!ok) return;
@@ -7546,6 +7568,8 @@ ${tabRows.map(r => {
   function wireEvents() {
     document.addEventListener('pointerdown', startBatDrag);
     document.addEventListener('click', e => {
+      // A tap anywhere outside the season dropdown closes it.
+      if (seasonMenu && !e.target.closest('#season-menu, #season-chip')) { seasonMenu = false; render(); }
       const el = e.target.closest('[data-action]');
       if (!el || el.disabled) return;
       const fn = actions[el.dataset.action];

@@ -35,11 +35,10 @@ public class SeasonService {
      * (its tournament name); {@code ballsPerOver}: 5 or 6; {@code leagueUrl}: its Crickslab page ("" or null for
      * none yet); {@code keep}: the squad players who carry on (the rest stay in the archive); {@code matchCount}:
      * the matches the league fee covers (null keeps the current number); {@code fee}: the team's league fee and
-     * {@code advance}: what each player pays up front ("" or null for not set yet); {@code carry}: what the team owes
-     * players who carry on (their pay back from the old season), by player id, entered as a payment in the new one.
+     * {@code advance}: what each player pays up front ("" or null for not set yet).
      */
     public record NewSeason(String archiveName, String name, Integer ballsPerOver, String leagueUrl, List<String> keep,
-                            Integer matchCount, String fee, String advance, Map<String, String> carry) {
+                            Integer matchCount, String fee, String advance) {
     }
 
     private final SeasonRepository seasons;
@@ -159,8 +158,9 @@ public class SeasonService {
     }
 
     /**
-     * Archives the current season, then starts the next: the chosen players carry on with their profiles (the
-     * others stay in the archive and can be brought back later); attendance, payments, expenses, matches, stats,
+     * Archives the current season, then starts the next: the chosen players (maybe none yet) carry on with their
+     * profiles (the others stay in the archive and are added from Team later); no money or history comes along:
+     * attendance, payments, expenses, matches, stats,
      * orders and the league fee start empty; the format and the tournament page are the new season's.
      */
     @Transactional
@@ -181,10 +181,8 @@ public class SeasonService {
         archive(archiveName);
 
         Set<String> keep = new HashSet<>(req.keep() == null ? List.of() : req.keep());
-        String from = archiveName.trim();
-        String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Karachi")).toString();
         List<PlayerDto> players = cur.players().stream().filter(p -> keep.contains(p.id())).map(p -> new PlayerDto(
-                p.id(), p.name(), p.role(), "", p.tournament(), Map.of(), carried(req.carry(), p.id(), from, today), p.phone(), p.battingHand(), p.bowlingArm(),
+                p.id(), p.name(), p.role(), "", p.tournament(), Map.of(), List.of(), p.phone(), p.battingHand(), p.bowlingArm(),
                 p.bowlingStyle(), p.keeper(), p.captain(), p.viceCaptain(), p.jersey(), p.photoAt(), p.jerseyName(), p.profileAt(),
                 p.shirtSize(), p.kitAt(), false, p.shirt())).toList();
         SettingsDto s = cur.settings();
@@ -203,22 +201,6 @@ public class SeasonService {
         league.startOver();
         if (name.toLowerCase(Locale.ROOT).matches(".*season\\s*0?2\\b.*")) news.welcomeSeason2Once(players.stream().map(PlayerDto::name).toList());
         return ledger.load();
-    }
-
-    /** A player's pay back from the old season as their first payment of the new one (none when nothing is owed). */
-    private static List<LedgerDto.PaymentDto> carried(Map<String, String> carry, String playerId, String from, String today) {
-        String v = carry == null ? null : carry.get(playerId);
-        if (v == null || v.isBlank()) return List.of();
-        java.math.BigDecimal amount;
-        try {
-            amount = new java.math.BigDecimal(v.trim());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("A carried-over amount isn't a number.");
-        }
-        if (amount.signum() <= 0) return List.of();
-        if (amount.compareTo(new java.math.BigDecimal("1000000")) > 0) throw new IllegalArgumentException("A carried-over amount is too large.");
-        String note = ("Pay back carried over from " + from).substring(0, Math.min(200, ("Pay back carried over from " + from).length()));
-        return List.of(new LedgerDto.PaymentDto("carry-" + playerId, today, amount.stripTrailingZeros().toPlainString(), "Carry-over", note, null));
     }
 
     @Transactional
