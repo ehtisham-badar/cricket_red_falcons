@@ -105,6 +105,34 @@ public class SeasonService {
         });
     }
 
+    /**
+     * The admin's edits to a past season: the ledger as the app sends it replaces the archived one, part by part.
+     * A part the app leaves out (null) keeps what is archived, and so does a setting it leaves out.
+     */
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public Optional<LedgerDto> update(String id, LedgerDto in) {
+        if (in == null || in.players() == null) throw new IllegalArgumentException("This isn't a ledger.");
+        return seasons.findById(id).map(s -> {
+            Map<String, Object> stored = json.readValue(s.getData(), LinkedHashMap.class);
+            Map<String, Object> sent = json.convertValue(in, LinkedHashMap.class);
+            sent.forEach((k, v) -> {
+                if (v == null) return;
+                if ("settings".equals(k) && v instanceof Map<?, ?> m && stored.get(k) instanceof Map<?, ?> old) {
+                    Map<String, Object> merged = new LinkedHashMap<>((Map<String, Object>) old);
+                    m.forEach((sk, sv) -> { if (sv != null) merged.put((String) sk, sv); });
+                    stored.put(k, merged);
+                } else {
+                    stored.put(k, v);
+                }
+            });
+            stored.put("savedAt", Instant.now().toString());
+            s.setData(json.writeValueAsString(stored));
+            archived.changed();
+            return json.readValue(s.getData(), LedgerDto.class);
+        });
+    }
+
     /** The archived league summary (the Tournament tab), or "unavailable" for a season archived without one. */
     @Transactional(readOnly = true)
     public Optional<Object> league(String id) {

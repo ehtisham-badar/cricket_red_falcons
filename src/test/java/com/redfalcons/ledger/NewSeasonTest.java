@@ -119,5 +119,15 @@ class NewSeasonTest {
         String stranger = logins.token("nobody");
         String guest = asPlayer(stranger, "/api/seasons/" + id).body();
         assertThat(guest).contains("Rizwan").contains("\"id\":\"m1\"").doesNotContain("900").contains("\"stats\":{}");
+
+        // The admin can edit Season 1: a payment fixed there stays in Season 1 and doesn't touch Season 2.
+        assertThat(send("PUT", "/api/seasons/" + id, "{\"players\":[]}", null).statusCode()).isEqualTo(403);
+        String fixed = send("GET", "/api/seasons/" + id, null, admin).body().replace("\"amount\":\"900\"", "\"amount\":\"950\"");
+        assertThat(send("PUT", "/api/seasons/" + id, fixed, admin).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/seasons/" + id, null, admin).body()).contains("\"amount\":\"950\"").contains("Rizwan").contains("\"ballsPerOver\":5");
+        assertThat(send("GET", "/api/ledger", null, admin).body()).doesNotContain("950");
+        // A part left out keeps what Season 1 had.
+        assertThat(send("PUT", "/api/seasons/" + id, "{\"players\":[{\"id\":\"p2\",\"name\":\"Rizwan\",\"att\":{}}]}", admin).statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/seasons/" + id, null, admin).body()).contains("\"id\":\"m1\"").contains("\"wickets\":2").contains("\"ballsPerOver\":5");
     }
 }

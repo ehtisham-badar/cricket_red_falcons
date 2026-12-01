@@ -45,5 +45,6 @@ public class Season {
     public void setName(String name) { this.name = name; }
     public String getArchivedAt() { return archivedAt; }
     public String getData() { return data; }
+    public void setData(String data) { this.data = data; }
     public String getLeague() { return league; }
 }

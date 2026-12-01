@@ -59,6 +59,8 @@
     { id: 'profile', label: 'Profile', tabs: ['profile'] },
     { id: 'settings', label: 'Settings', tabs: ['settings'] }
   ];
+  // Screens about the club as it is now, not a season: hidden while a past season is open.
+  const LIVE_TABS = ['settings', 'requests', 'accounts', 'announce', 'polls'];
   const lastIn = {};                          // group id -> the screen last open in it
 
   // { name, admin, token } for the admin and managers; { name, user, userToken, email, playerId, remember } for players.
@@ -371,9 +373,11 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  // The admin edits the live ledger only; while an archived season is open everything is read-only.
+  // The admin edits the open season, the live one or a past one (saved back into that season's archive). What
+  // belongs to the live season alone (league, squads, requests, accounts, starting a season) uses liveAdmin().
   const realAdmin = () => !!(session && session.admin && session.token);
-  const isAdmin = () => !archive && realAdmin();
+  const isAdmin = () => realAdmin();
+  const liveAdmin = () => !archive && realAdmin();
   // Viewer access "own": viewers see only their own balance and payments.
   const ownOnly = () => !realAdmin() && state && state.settings.viewerAccess === 'own';
   // An approved manager (a viewer the admin trusts) may set the playing XI of matches, and nothing else.
@@ -603,6 +607,8 @@
   }
 
   // ---------- saving (admin) ----------
+  // Where the admin's edits go: the live ledger, or the open past season's archive.
+  const ledgerPath = () => archive ? '/api/seasons/' + encodeURIComponent(archive.id) : '/api/ledger';
   function commit() {
     editedAt = Date.now();
     render();
@@ -616,7 +622,7 @@
     saveTimer = null;
     setSaveStatus('saving');
     try {
-      await api('PUT', '/api/ledger', state);
+      await api('PUT', ledgerPath(), state);
       if (!saveTimer) setSaveStatus('saved');
     } catch (e) {
       if (e.status === 403) {
@@ -680,7 +686,7 @@
   window.addEventListener('beforeunload', () => {
     if (saveTimer && isAdmin()) {
       clearTimeout(saveTimer);
-      api('PUT', '/api/ledger', state, { keepalive: true }).catch(() => {});
+      api('PUT', ledgerPath(), state, { keepalive: true }).catch(() => {});
     }
   });
 
@@ -731,6 +737,7 @@
   async function openSeason(id) {
     const info = (seasons || []).find(x => x.id === id);
     if (!info) return;
+    if (saveTimer) { clearTimeout(saveTimer); await flushSave(); } // edits go to the season they were made in
     try {
       const data = normalize(await api('GET', '/api/seasons/' + encodeURIComponent(id)));
       if (!archive) liveState = state;
@@ -748,6 +755,8 @@
   }
 
   async function leaveSeason() {
+    if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
+    if (archive) seasonData[archive.id] = state; // the all-seasons stats see the edits
     archive = null;
     state = liveState || state;
     liveState = null;
@@ -763,7 +772,7 @@
     if (!archive) return '';
     return `<div class="archive-bar">
       ${icon('<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>', 20)}
-      <span><strong>${esc(archive.name)}</strong><small>Past season · ended ${esc(formatDate(localDay(archive.archivedAt)))} · read-only</small></span>
+      <span><strong>${esc(archive.name)}</strong><small>Past season · ended ${esc(formatDate(localDay(archive.archivedAt)))} · ${realAdmin() ? 'you can edit it; changes save to this season' : 'read-only'}</small></span>
       <button class="btn btn-gold" data-action="leave-season">Back to ${esc(liveSeasonName())}</button>
     </div>`;
   }
@@ -902,7 +911,7 @@
   }
 
   function pastPlayersPanel() {
-    if (!isAdmin() || !(seasons || []).length) return '';
+    if (!liveAdmin() || !(seasons || []).length) return '';
     if (pastPlayers === null) { loadPastPlayers(); return ''; }
     const ids = new Set(state.players.map(p => p.id));
     const list = pastPlayers.filter(x => !ids.has(x.player.id));
@@ -1067,7 +1076,7 @@
     if ((archive && archive.id) !== want) return; // switched season meanwhile
     hpl = got;
     // The admin also sees what the last refresh did with the match scorecards, even after a reload.
-    if (isAdmin() && !scorecardReport.length) {
+    if (liveAdmin() && !scorecardReport.length) {
       try { const r = await api('GET', '/api/hpl/scorecards'); scorecardReport = r.report || []; } catch { /* keep what we have */ }
     }
     if (tab === 'summary' || tab === 'news' || tab === 'tournament') render();
@@ -1134,12 +1143,12 @@
         <span class="hpl-title">${hpl.logo ? `<img class="hpl-logo big" src="${esc(hpl.logo)}" alt="">` : ''}<span><span class="day-kind">${archive ? esc(archive.name) : 'HPL live'}</span><h3>${esc(hpl.title)}</h3></span></span>
         <div class="hpl-controls">
           ${only ? '' : `<div class="seg hpl-seg">${seg}</div>`}
-          ${isAdmin() ? `<button class="icon-btn hpl-refresh ${hplRefreshing ? 'spinning' : ''}" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}
+          ${liveAdmin() ? `<button class="icon-btn hpl-refresh ${hplRefreshing ? 'spinning' : ''}" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}
             title="Get the latest from Crickslab" aria-label="Refresh league results">${icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>', 18)}</button>` : ''}
         </div>
       </div>
       ${body}
-      ${isAdmin() && scorecardReport.length ? `<div class="hpl-cards">${scorecardReport.map(c => `<p class="hpl-card ${esc(c.status)}"><strong>${esc(c.match)}</strong> · ${esc(c.message)}${c.sample ? `<details><summary>What the scorecard page looked like</summary><pre>${esc(c.sample)}</pre></details>` : ''}</p>`).join('')}</div>` : ''}
+      ${liveAdmin() && scorecardReport.length ? `<div class="hpl-cards">${scorecardReport.map(c => `<p class="hpl-card ${esc(c.status)}"><strong>${esc(c.match)}</strong> · ${esc(c.message)}${c.sample ? `<details><summary>What the scorecard page looked like</summary><pre>${esc(c.sample)}</pre></details>` : ''}</p>`).join('')}</div>` : ''}
       <p class="hpl-source">From <a href="${esc(hpl.source)}" target="_blank" rel="noopener">Crickslab</a>${ago != null ? ` · updated ${ago < 1 ? 'just now' : ago === 1 ? '1 min ago' : ago + ' min ago'}` : ''}</p>
     </section>`;
   }
@@ -1382,7 +1391,7 @@
         <ul class="lu-list squad">${squad.map(p => `<li class="lu-row">
           ${avatar(p, 40)}<span class="lu-name"><strong>${esc(p.name)}</strong><small>${esc(p.role) || '—'}</small></span>
           <span class="lu-tags">${roleTags(p)}</span></li>`).join('')}</ul>`;
-    } else if (isAdmin() && squadDraft !== null) {
+    } else if (liveAdmin() && squadDraft !== null) {
       squadHtml = `<h3 class="sub first">Edit squad</h3>
         <p class="muted sq-hint">One player per line. Add a role after a dash, and (c), (vc) or (wk) for captain, vice-captain and keeper — e.g. <code>Ali Khan (c) - Batsman</code>.</p>
         <textarea class="field textarea sq-text" rows="12" maxlength="2400" placeholder="Ali Khan (c) - Batsman&#10;Bilal Ahmed (wk) - Wicket-keeper&#10;Hamza - Bowler" data-input="squad-text" data-focus="squad-text" aria-label="Squad">${esc(squadDraft)}</textarea>
@@ -1395,7 +1404,7 @@
     } else {
       const saved = hplSquads.find(s => s.key === key);
       const list = saved ? saved.players.map(squadLine).filter(p => p.name) : [];
-      const edit = isAdmin() ? `<button class="btn btn-ghost small" data-action="squad-edit">${list.length ? 'Edit squad' : 'Add squad'}</button>` : '';
+      const edit = liveAdmin() ? `<button class="btn btn-ghost small" data-action="squad-edit">${list.length ? 'Edit squad' : 'Add squad'}</button>` : '';
       squadHtml = list.length ? `<h3 class="sub first sq-head"><span>Squad <span class="muted">${list.length} players</span></span>${edit}</h3>
         <ul class="lu-list squad">${list.map(p => `<li class="lu-row">
           <span class="avatar ph sq-ini" style="--s:40px">${esc(initials(p.name))}</span>
@@ -1489,7 +1498,7 @@
       <div class="news-share"><button class="btn btn-whatsapp small" data-action="news-share" data-id="${esc(n.id)}">${WA_ICON} Share as image</button></div>
     </article>`;
     return `${pageHead('News', 'League rules and team updates.',
-        admin && !newsDraft ? `<button class="btn btn-primary" data-action="news-new">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add news</button>` : '')}
+        liveAdmin() && !newsDraft ? `<button class="btn btn-primary" data-action="news-new">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add news</button>` : '')}
       ${admin && newsDraft && !newsDraft.id ? newsEditor() : ''}
       <div class="news-feed">
         ${news === null ? '<p class="muted">Loading…</p>' : posts.length ? posts.map(n => admin && newsDraft && newsDraft.id === n.id ? newsEditor() : card(n)).join('')
@@ -1797,7 +1806,7 @@
       loadGallery();
       loadEngage();
       if (isStaff() && tab === 'announce') loadAnnouncements();
-      if (isAdmin()) { loadInbox(); loadAdminUpdates(); syncProfiles(); return; }
+      if (liveAdmin()) { loadInbox(); loadAdminUpdates(); syncProfiles(); return; }
       await refreshManager();
       if (isManager()) await loadMyLineups();
       await loadFeed();
@@ -2288,7 +2297,7 @@
     bell.hidden = isGuest();
     bell.dataset.count = bellCount;
     bell.setAttribute('aria-label', bellCount ? `Notifications, ${bellCount} new` : 'Notifications');
-    const shown = t => (!isGuest() || t.id === 'tournament' || t.id === 'profile') && (!t.adminTab || realAdmin()) && (!t.userTab || isUser()) && (!t.playerTab || (!realAdmin() && !isManager())) && (!t.staffTab || isStaff()) && (!t.statsTab || statsVisible()) && (!t.daysTab || daysVisible()) && (!t.shirtTab || shirtsOn()) && !(archive && t.id === 'settings');
+    const shown = t => (!isGuest() || t.id === 'tournament' || t.id === 'profile') && (!t.adminTab || realAdmin()) && (!t.userTab || isUser()) && (!t.playerTab || (!realAdmin() && !isManager())) && (!t.staffTab || isStaff()) && (!t.statsTab || statsVisible()) && (!t.daysTab || daysVisible()) && (!t.shirtTab || shirtsOn()) && !(archive && LIVE_TABS.includes(t.id));
     if (TABS.some(t => t.id === tab && !shown(t))) tab = isGuest() ? 'tournament' : 'summary';
     const tabDef = id => TABS.find(t => t.id === id);
     const visibleIn = g => g.tabs.filter(id => shown(tabDef(id)));
@@ -3039,7 +3048,7 @@
       </header>`;
     if (!src) {
       // The admin sees here what the last refresh did about this scorecard, and can ask for it again.
-      const tried = isAdmin() ? `<div class="hpl-cards">
+      const tried = liveAdmin() ? `<div class="hpl-cards">
           <button class="btn btn-gold small" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}>Fetch the scorecard from Crickslab</button>
           ${scorecardReport.length ? scorecardReport.map(c => `<p class="hpl-card ${esc(c.status)}"><strong>${esc(c.match)}</strong> · ${esc(c.message)}${c.sample ? `<details><summary>What the page looked like</summary><pre>${esc(c.sample)}</pre></details>` : ''}</p>`).join('')
             : '<p class="hpl-card">Not tried yet since the server started. Tap the button.</p>'}</div>` : '';
@@ -5113,7 +5122,7 @@ ${tabRows.map(r => {
       admin && { id: 'access', icon: SI.access, title: 'Who can see what', note: 'What players see once they’re signed in.',
         cells: cell(accessPanel, 6) + cell(statsPanel, 6) + cell(cardsPanel, 12) },
       { id: 'notify', icon: SI.notify, title: 'Notifications', note: realAdmin() ? 'Turn them on for this device, and message the team.' : 'Turn them on for this device.', top: true,
-        cells: isAdmin() ? cell(notify.device, 5) + cell(notify.compose, 7) : cell(notify.device, 12) },
+        cells: liveAdmin() ? cell(notify.device, 5) + cell(notify.compose, 7) : cell(notify.device, 12) },
       // Players and managers get no backups or admin preferences; past seasons appear once there are some.
       admin
         ? { id: 'data', icon: SI.data, title: 'Data', note: 'Backups, the season archive and resets.', top: true,
@@ -6615,7 +6624,7 @@ ${tabRows.map(r => {
       render();
     },
     async 'inbox-approve'(el) {
-      if (!realAdmin()) return;
+      if (!liveAdmin()) return;
       // Anything I have changed but not saved goes first, so approving a lineup doesn't clobber it.
       if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
       const path = '/api/manager/lineups/';
@@ -6855,7 +6864,7 @@ ${tabRows.map(r => {
     'push-off'() { disablePush(); },
     'push-template'(el) { pushDraft.title = el.dataset.title; pushDraft.body = el.dataset.body; render(); },
     async 'push-send'(el) {
-      if (!isAdmin() || !pushDraft.body.trim()) return;
+      if (!liveAdmin() || !pushDraft.body.trim()) return;
       const aud = pushAudience();
       if (aud.ids && !aud.ids.length) { toast('Nobody to send to.'); return; }
       el.disabled = true;
@@ -6888,7 +6897,7 @@ ${tabRows.map(r => {
     'past-pick'(el) { const id = el.dataset.id; pastPick.has(id) ? pastPick.delete(id) : pastPick.add(id); render(); },
     'past-pick-all'() { (pastPlayers || []).forEach(x => pastPick.add(x.player.id)); render(); },
     'past-pick-none'() { pastPick.clear(); render(); },
-    'past-add-picked'() { if (isAdmin()) addPastPlayers([...pastPick]); },
+    'past-add-picked'() { if (liveAdmin()) addPastPlayers([...pastPick]); },
     async 'save-league-url'() {
       if (!isAdmin() || leagueDraft === null) return;
       const v = leagueDraft.trim();
@@ -6987,14 +6996,14 @@ ${tabRows.map(r => {
       loadSquads();
     },
     'squad-edit'() {
-      if (!isAdmin() || !sheet || sheet.type !== 'hpl-team') return;
+      if (!liveAdmin() || !sheet || sheet.type !== 'hpl-team') return;
       const saved = (hplSquads || []).find(s => s.key === teamKey(sheet.team));
       squadDraft = saved ? saved.players.join('\n') : '';
       render();
     },
     'squad-cancel'() { squadDraft = null; render(); },
     async 'squad-save'(el) {
-      if (!isAdmin() || squadDraft === null || !sheet) return;
+      if (!liveAdmin() || squadDraft === null || !sheet) return;
       const players = squadDraft.split('\n').map(x => x.trim()).filter(Boolean);
       el.disabled = true;
       try {
@@ -7008,7 +7017,7 @@ ${tabRows.map(r => {
       }
     },
     async 'hpl-refresh'() {
-      if (!isAdmin() || hplRefreshing) return;
+      if (!liveAdmin() || hplRefreshing) return;
       hplRefreshing = true;
       render();
       try {
@@ -7030,7 +7039,7 @@ ${tabRows.map(r => {
         render();
       }
     },
-    'news-new'() { if (!isAdmin()) return; newsDraft = { id: null, title: '', tag: '', body: '', pinned: false }; render(); },
+    'news-new'() { if (!liveAdmin()) return; newsDraft = { id: null, title: '', tag: '', body: '', pinned: false }; render(); },
     'news-edit'(el) {
       const n = (news || []).find(x => x.id === el.dataset.id);
       if (!n || !isAdmin()) return;
@@ -7270,7 +7279,7 @@ ${tabRows.map(r => {
     },
     export() { exportBackup(); },
     import() { $('#import-file').click(); },
-    'new-series'() { seasonMenu = false; if (isAdmin()) openNewSeason(); },
+    'new-series'() { seasonMenu = false; if (liveAdmin()) openNewSeason(); },
     async 'clear-all'() {
       const ok = await confirmDialog('Clear everything?', 'This removes all players, trainings, expenses, the tournament fee and payments. Save a backup first if you might need it.', 'Clear all', true);
       if (!ok) return;

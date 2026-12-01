@@ -86,6 +86,19 @@ public class LedgerController {
                 .<ResponseEntity<?>>map(ResponseEntity::ok).orElse(NO_SEASON);
     }
 
+    /** Admin: save edits to a past season (the app's ledger for that season). */
+    @PutMapping("/seasons/{id}")
+    public ResponseEntity<?> updateSeason(@PathVariable String id,
+                                          @RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                                          @RequestBody LedgerDto body) {
+        if (!auth.isValidToken(token)) return FORBIDDEN;
+        try {
+            return seasons.update(id, body).<ResponseEntity<?>>map(ResponseEntity::ok).orElse(NO_SEASON);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** The archived season's league (table, results, leaders), as its Tournament tab showed it. */
     @GetMapping("/seasons/{id}/league")
     public ResponseEntity<?> seasonLeague(@PathVariable String id,
