@@ -632,6 +632,214 @@
     return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
 
+  // ---- Role icons for the squad picture, drawn with canvas paths (s = icon size in px, centred on cx, cy) ----
+  function roleKind(p) {
+    const r = p.role || '';
+    if (p.keeper || /keeper/i.test(r)) return 'keeper';
+    if (/all.?round/i.test(r)) return 'all';
+    if (/bowl/i.test(r)) return 'bowler';
+    if (/bat/i.test(r)) return 'batsman';
+    return '';
+  }
+  const ROLE_LABEL = { batsman: 'Batsman', bowler: 'Bowler', all: 'All-rounder', keeper: 'Wicket-keeper' };
+
+  function iconBat(ctx, cx, cy, s, angle, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    roundRect(ctx, -s * 0.13, -s * 0.5, s * 0.26, s * 0.62, s * 0.08); // blade
+    ctx.fill();
+    roundRect(ctx, -s * 0.05, s * 0.1, s * 0.1, s * 0.4, s * 0.04);    // handle
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function iconBall(ctx, cx, cy, r, fill, seam) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = seam;
+    ctx.lineWidth = Math.max(1.5, r * 0.14);
+    ctx.beginPath();
+    ctx.arc(cx - r * 1.05, cy, r * 0.95, -0.9, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + r * 1.05, cy, r * 0.95, Math.PI - 0.9, Math.PI + 0.9);
+    ctx.stroke();
+  }
+
+  function iconGlove(ctx, cx, cy, s, color) {
+    ctx.fillStyle = color;
+    const fw = s * 0.15, top = cy - s * 0.46;
+    [[-0.3, 0.14], [-0.1, 0], [0.1, 0.02], [0.3, 0.12]].forEach(([dx, dy]) => {
+      roundRect(ctx, cx + s * dx - fw / 2, top + s * dy, fw, s * 0.42, fw / 2);
+      ctx.fill();
+    });
+    roundRect(ctx, cx - s * 0.38, cy - s * 0.1, s * 0.76, s * 0.5, s * 0.2);   // palm
+    ctx.fill();
+    roundRect(ctx, cx - s * 0.5, cy + s * 0.02, s * 0.2, s * 0.3, s * 0.1);     // thumb
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    roundRect(ctx, cx - s * 0.3, cy + s * 0.34, s * 0.6, s * 0.1, s * 0.05);   // cuff
+    ctx.fill();
+  }
+
+  function drawRoleIcon(ctx, kind, cx, cy, s) {
+    const ink = C.goldLight;
+    if (kind === 'batsman') {
+      iconBat(ctx, cx, cy, s, 0.6, ink);
+    } else if (kind === 'bowler') {
+      iconBall(ctx, cx, cy, s * 0.34, C.red, 'rgba(255,255,255,0.85)');
+    } else if (kind === 'all') {
+      iconBat(ctx, cx - s * 0.12, cy, s * 0.95, 0.6, ink);
+      iconBall(ctx, cx + s * 0.24, cy + s * 0.2, s * 0.2, C.red, 'rgba(255,255,255,0.85)');
+    } else if (kind === 'keeper') {
+      iconGlove(ctx, cx, cy, s, ink);
+    } else {
+      ctx.fillStyle = C.muted;
+      ctx.fillRect(cx - s * 0.16, cy - 1.5, s * 0.32, 3);
+    }
+  }
+
+  function drawCrown(ctx, cx, cy, s) {
+    ctx.beginPath();
+    ctx.moveTo(cx - s / 2, cy + s * 0.32);
+    ctx.lineTo(cx - s / 2, cy - s * 0.2);
+    ctx.lineTo(cx - s * 0.22, cy + s * 0.04);
+    ctx.lineTo(cx, cy - s * 0.34);
+    ctx.lineTo(cx + s * 0.22, cy + s * 0.04);
+    ctx.lineTo(cx + s / 2, cy - s * 0.2);
+    ctx.lineTo(cx + s / 2, cy + s * 0.32);
+    ctx.closePath();
+    ctx.fillStyle = C.gold;
+    ctx.fill();
+  }
+
+  function drawStar(ctx, cx, cy, r, filled, color) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 ? r * 0.45 : r;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+    }
+    ctx.closePath();
+    if (filled) { ctx.fillStyle = color; ctx.fill(); } else { ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke(); }
+  }
+
+  /**
+   * The squad as a grid of player cards, each with an icon for the playing role
+   * (bat, ball, bat + ball, gloves) and a crown / star for captain / vice-captain.
+   * @param {{name: string, role: string, jersey?: string, captain?: boolean, viceCaptain?: boolean, keeper?: boolean}[]} o.players
+   * @param {string} o.seasonLabel, o.dateText, o.logoSrc
+   * @returns {Promise<Blob>}
+   */
+  async function renderSquadIcons(o) {
+    await ensureFonts();
+    const logo = await loadImage(o.logoSrc);
+    const n = o.players.length;
+    const COLS = 2, GAP = 16, CARD_H = 112;
+    const cardW = (W - PAD * 2 - GAP) / COLS;
+    const headerH = 290;
+    const titleY = headerH + 20;
+    const gridTop = headerH + 70;
+    const rows = Math.ceil(Math.max(n, 1) / COLS);
+    const gridH = rows * (CARD_H + GAP);
+    const legendTop = gridTop + gridH + 16;
+    const H = legendTop + 190;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'middle';
+    drawHeader(ctx, H, logo, o.seasonLabel ? o.seasonLabel.toUpperCase() : '', '', headerH);
+
+    ctx.fillStyle = C.gold;
+    ctx.font = `800 24px ${BODY}`;
+    spaced(ctx, 'THE SQUAD', PAD + 4, titleY, 4);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C.muted;
+    ctx.font = `700 22px ${BODY}`;
+    ctx.fillText(`${n} player${n === 1 ? '' : 's'}`, W - PAD - 4, titleY);
+    ctx.textAlign = 'left';
+
+    o.players.forEach((p, i) => {
+      const x = PAD + (i % COLS) * (cardW + GAP);
+      const y = gridTop + Math.floor(i / COLS) * (CARD_H + GAP);
+      const cy = y + CARD_H / 2;
+      roundRect(ctx, x, y, cardW, CARD_H, 22);
+      ctx.fillStyle = C.card;
+      ctx.fill();
+      ctx.strokeStyle = p.captain ? 'rgba(226,182,92,0.55)' : C.line;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Role icon in a round badge.
+      const kind = roleKind(p);
+      const ix = x + 24 + 38;
+      ctx.beginPath();
+      ctx.arc(ix, cy, 38, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(208,34,44,0.2)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226,182,92,0.45)';
+      ctx.stroke();
+      drawRoleIcon(ctx, kind, ix, cy, 48);
+
+      // Name (with crown / star), role label and shirt number.
+      const tx = ix + 38 + 20;
+      const markW = p.captain || p.viceCaptain ? 38 : 0;
+      const jerseyW = p.jersey ? 78 : 0;
+      ctx.fillStyle = C.text;
+      ctx.font = `700 27px ${BODY}`;
+      const nm = fit(ctx, p.name || 'Unnamed', x + cardW - 20 - jerseyW - markW - tx);
+      ctx.fillText(nm, tx, cy - 14);
+      if (p.captain) drawCrown(ctx, tx + ctx.measureText(nm).width + 26, cy - 15, 24);
+      else if (p.viceCaptain) drawStar(ctx, tx + ctx.measureText(nm).width + 26, cy - 15, 13, false, C.gold);
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 20px ${BODY}`;
+      const tag = p.captain ? 'Captain' : p.viceCaptain ? 'Vice-captain' : '';
+      const label = [ROLE_LABEL[kind], tag].filter(Boolean).join(' · ') || '—';
+      ctx.fillText(fit(ctx, label, x + cardW - 20 - jerseyW - tx), tx, cy + 22);
+
+      if (p.jersey) {
+        const jl = '#' + p.jersey;
+        ctx.font = `800 24px ${BODY}`;
+        const w = Math.max(60, ctx.measureText(jl).width + 28);
+        roundRect(ctx, x + cardW - 18 - w, cy - 20, w, 40, 20);
+        ctx.fillStyle = 'rgba(226,182,92,0.16)';
+        ctx.fill();
+        ctx.fillStyle = C.gold;
+        ctx.textAlign = 'center';
+        ctx.fillText(jl, x + cardW - 18 - w / 2, cy + 1);
+        ctx.textAlign = 'left';
+      }
+    });
+
+    // Legend: what each icon means.
+    ctx.fillStyle = C.line;
+    ctx.fillRect(PAD, legendTop, W - PAD * 2, 2);
+    const items = [['batsman', 'Batsman'], ['bowler', 'Bowler'], ['all', 'All-rounder'], ['keeper', 'Keeper'], ['crown', 'Captain'], ['star', 'Vice-captain']];
+    const slot = (W - PAD * 2) / 3;
+    items.forEach(([k, text], i) => {
+      const lx = PAD + (i % 3) * slot + 14;
+      const ly = legendTop + 52 + Math.floor(i / 3) * 56;
+      if (k === 'crown') drawCrown(ctx, lx + 20, ly, 26);
+      else if (k === 'star') drawStar(ctx, lx + 20, ly, 14, false, C.gold);
+      else drawRoleIcon(ctx, k, lx + 20, ly, 34);
+      ctx.fillStyle = C.text;
+      ctx.font = `700 22px ${BODY}`;
+      ctx.fillText(text, lx + 52, ly + 1);
+    });
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.muted;
+    ctx.font = `600 22px ${BODY}`;
+    ctx.fillText(o.dateText, W / 2, legendTop + 160);
+    ctx.textAlign = 'left';
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+
   // Season awards: one card per award with the winner's name and figure.
   // o.awards: [{ title, name, value, note }]; o.leagueName; o.dateText; o.link; o.logoSrc
   async function renderAwards(o) {
@@ -1033,5 +1241,5 @@
     return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
 
-  root.RFBalanceImage = { renderTable, render, renderXI, renderSquad, renderAwards, renderNews, renderDues };
+  root.RFBalanceImage = { renderTable, render, renderXI, renderSquad, renderSquadIcons, renderAwards, renderNews, renderDues };
 })(this);

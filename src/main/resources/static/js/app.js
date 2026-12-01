@@ -2534,6 +2534,20 @@
     });
   }
 
+  // The squad with an icon for each player's role, to share with the team.
+  function squadIconsImage() {
+    return window.RFBalanceImage.renderSquadIcons({
+      players: state.players.filter(C.inTournament).map(p => ({
+        name: p.name, jersey: p.jersey,
+        role: (p.role || '').replace(/\s*\+?\s*captain\s*/i, '').trim(),
+        captain: isCaptain(p), viceCaptain: !!p.viceCaptain, keeper: isKeeper(p)
+      })),
+      seasonLabel: (state.tournament.name || '').trim() || 'Season 2',
+      dateText: 'Updated ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      logoSrc: 'img/logo.jpeg'
+    });
+  }
+
   // ---------- Playing XI picture ----------
   const XI_FIELDS = [
     { key: 'opponent', label: 'Opponent', placeholder: 'e.g. Lahore Lions' },
@@ -4881,6 +4895,7 @@
     return `
       ${pageHead('Team', `${state.players.length} in the squad`, admin && state.players.length ? `<div class="share-row">
           ${divideOn() && state.players.some(C.dividesMoney) ? '<button class="btn btn-ghost" data-action="divide-off-all">Turn off Divide money for everyone</button>' : ''}
+          <button class="btn btn-ghost" data-action="share-squad-icons">${IMAGE_ICON} Squad picture</button>
           <button class="btn btn-gold" data-action="share-squad">${IMAGE_ICON} Send squad list to management</button></div>` : '')}
       ${pastPlayersPanel()}
       <div class="players-layout">
@@ -7461,6 +7476,24 @@ ${tabRows.map(r => {
         showImageDialog(await squadImage(), {
           title: 'Squad list for management', alt: 'Red Falcons squad list', shareTitle: 'Red Falcons squad list',
           fileName: () => `red-falcons-squad-${today()}.png`
+        });
+      } catch (e) {
+        toast('Could not create the picture.');
+      } finally {
+        el.disabled = false;
+        el.innerHTML = label;
+      }
+    },
+    async 'share-squad-icons'(el) {
+      if (!isAdmin()) return;
+      if (!state.players.filter(C.inTournament).length) { toast('There are no players in the squad yet.'); return; }
+      const label = el.innerHTML;
+      el.disabled = true;
+      el.textContent = 'Creating…';
+      try {
+        showImageDialog(await squadIconsImage(), {
+          title: 'Squad picture', alt: 'Red Falcons squad with player roles', shareTitle: 'Red Falcons squad',
+          fileName: () => `red-falcons-squad-roles-${today()}.png`
         });
       } catch (e) {
         toast('Could not create the picture.');
