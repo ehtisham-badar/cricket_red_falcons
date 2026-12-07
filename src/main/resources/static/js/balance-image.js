@@ -1149,7 +1149,7 @@
 
   /**
    * What each player pays for a new season: their share, less what the team owed them from the last season, plus
-   * what they still owed it. o.rows: [{ name, last: { text, color }, due: { text, color } }]; o.title (the deadline
+   * what they still owed it. o.rows: [{ name, last: { text, color }, paid?: { text, color }, due: { text, color } }]; o.title (the deadline
    * line), o.note, o.total ({ label, text }, optional), o.payTo, o.dateText, o.link, o.logoSrc.
    */
   async function renderDues(o) {
@@ -1173,13 +1173,15 @@
     ctx.font = `600 24px ${BODY}`;
     (o.note || []).forEach((line, i) => ctx.fillText(fit(ctx, line, W - PAD * 2), PAD, headerH + 76 + i * 34));
 
-    const lastX = W - PAD - 300, dueX = W - PAD - 16;
+    const withPaid = o.rows.some(r => r.paid);
+    const lastX = W - PAD - (withPaid ? 400 : 300), paidX = W - PAD - 210, dueX = W - PAD - 16;
     ctx.fillStyle = C.muted;
     ctx.font = `700 20px ${BODY}`;
     spaced(ctx, 'PLAYER', PAD + 16, tableTop + HEAD_H / 2, 2);
     ctx.textAlign = 'right';
     ctx.fillText(o.lastLabel || 'LAST SEASON', lastX, tableTop + HEAD_H / 2);
-    ctx.fillText('TO PAY', dueX, tableTop + HEAD_H / 2);
+    if (withPaid) ctx.fillText('PAID', paidX, tableTop + HEAD_H / 2);
+    ctx.fillText(withPaid ? 'STILL TO PAY' : 'TO PAY', dueX, tableTop + HEAD_H / 2);
     ctx.textAlign = 'left';
 
     let y = tableTop + HEAD_H;
@@ -1188,11 +1190,16 @@
       const cy = y + (ROW_H - 6) / 2;
       ctx.fillStyle = C.text;
       ctx.font = `700 28px ${BODY}`;
-      ctx.fillText(fit(ctx, r.name, lastX - PAD - 220), PAD + 16, cy);
+      ctx.fillText(fit(ctx, r.name, lastX - PAD - (withPaid ? 240 : 220)), PAD + 16, cy);
       ctx.textAlign = 'right';
       ctx.fillStyle = r.last.color || C.settled;
       ctx.font = `600 24px ${BODY}`;
       ctx.fillText(r.last.text, lastX, cy);
+      if (r.paid) {
+        ctx.fillStyle = r.paid.color || C.text;
+        ctx.font = `700 26px ${BODY}`;
+        ctx.fillText(r.paid.text, paidX, cy);
+      }
       ctx.fillStyle = r.due.color || C.text;
       ctx.font = `800 30px ${BODY}`;
       ctx.fillText(r.due.text, dueX, cy);

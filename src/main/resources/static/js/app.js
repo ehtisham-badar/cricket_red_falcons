@@ -2490,23 +2490,31 @@
     prev.players.forEach(p => { net[p.id] = Math.round(C.playerCalc(prev, p, stats, fmt, tour).net); });
     const share = Math.round(C.num(state.tournament.advance)) || 8000;
     const whole = n => fmt(Math.abs(n)).replace(/\.\d+$/, '');
+    // Payments recorded this season count towards it, so the picture shows where everyone stands right now.
     const rows = state.players.map(p => {
       const n = net[p.id];
-      const due = share - (n || 0);
+      const paid = Math.round(C.paidTotal(p));
+      const left = share - (n || 0) - paid;
       return {
         name: p.name,
         last: n == null ? { text: 'New this season', color: '#8d8a85' }
           : n > 0 ? { text: `Pay back ${whole(n)} (−)`, color: '#e2b65c' }
           : n < 0 ? { text: `Owes ${whole(n)} (+)`, color: '#ff6b6b' }
           : { text: 'Settled', color: '#8d8a85' },
-        due: due > 0 ? { text: whole(due), color: '#f5eee2' } : { text: due < 0 ? `${whole(due)} back` : 'Nothing', color: '#e2b65c' }
+        paid: paid > 0 ? { text: whole(paid), color: '#7fd18b' } : { text: '—', color: '#8d8a85' },
+        due: left > 0 ? { text: whole(left), color: '#ff6b6b' }
+          : left < 0 ? { text: `${whole(left)} back`, color: '#e2b65c' }
+          : { text: 'Paid ✓', color: '#7fd18b' },
+        left
       };
-    });
+    }).sort((a, b) => (b.left > 0) - (a.left > 0) || b.left - a.left);
+    const pending = rows.filter(r => r.left > 0).length;
     const by = new Date(DUES_BY + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     return window.RFBalanceImage.renderDues({
       title: `${liveSeasonName()} · pay by ${by}`,
       note: [`Each player's share is ${whole(share)}. Paid in full before the league starts.`,
-        `Pay back from ${last.name} comes off it; anything still owed is added.`, 'Money left over is returned once the league is over.'],
+        `Pay back from ${last.name} and what you have paid come off it; anything still owed is added.`,
+        pending ? `${pending} of ${rows.length} players still to pay.` : `Everyone has paid. Thank you!`],
       lastLabel: last.name.toUpperCase().replace(/^HPL - /, ''),
       rows,
       payTo: payTo(),
