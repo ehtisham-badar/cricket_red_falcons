@@ -2479,7 +2479,6 @@
 
   // Season dues: what each player in this season's squad pays — the per-head share, less what the team owed them
   // at the end of the last season (their pay back), plus what they still owed it. Whole rupees.
-  const DUES_BY = '2026-12-03';
   async function duesImage() {
     const last = (seasons || [])[0];
     if (!last) throw new Error('No past season');
@@ -2509,9 +2508,8 @@
       };
     }).sort((a, b) => (b.left > 0) - (a.left > 0) || b.left - a.left);
     const pending = rows.filter(r => r.left > 0).length;
-    const by = new Date(DUES_BY + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     return window.RFBalanceImage.renderDues({
-      title: `${liveSeasonName()} · pay by ${by}`,
+      title: liveSeasonName(),
       note: [`Each player's share is ${whole(share)}. Paid in full before the league starts.`,
         `Pay back from ${last.name} and what you have paid come off it; anything still owed is added.`,
         pending ? `${pending} of ${rows.length} players still to pay.` : `Everyone has paid. Thank you!`],
