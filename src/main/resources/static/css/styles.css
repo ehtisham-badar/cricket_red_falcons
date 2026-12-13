@@ -2818,7 +2818,7 @@ a.btn { text-decoration: none; }
 .seg-tabs, .cb .seg-tabs { display: flex; gap: 6px; padding: 0; margin: 0 0 16px; border: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; }
 .seg-tabs .seg-btn, .cb .seg-tabs .seg-btn { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 13px; font-weight: 600; box-shadow: none; }
 .seg-tabs .seg-btn:hover, .cb .seg-tabs .seg-btn:hover { background: var(--card-2); color: var(--text); }
-.seg-tabs .seg-btn.on, .cb .seg-tabs .seg-btn.on { background: var(--text); color: var(--bg); border: 0; font-weight: 700; }
+.seg-tabs .seg-btn.on, .cb .seg-tabs .seg-btn.on, :root[data-theme] .cb .seg-tabs .seg-btn.on { background: var(--text); color: var(--bg); border: 0; font-weight: 700; }
 .seg-tabs .seg-btn.on span { background: rgba(var(--bg-rgb), .15); }
 
 /* Page titles: plain and smaller */
