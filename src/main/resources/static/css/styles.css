@@ -2794,3 +2794,125 @@ a.btn { text-decoration: none; }
 
 .news-share { margin-top: 14px; }
 .news-photo { margin: 6px 0 12px; }
+
+/* =====================================================================================================
+   Redesign (Dec 2026): a calmer, flatter look. One slim header row, a five-entry bottom bar on phones with
+   a More sheet for the rest, chip switches between related screens, smaller headings and buttons.
+   Colours still come from the theme tokens above, so every theme keeps working.
+   ===================================================================================================== */
+:root { --radius: 14px; --shadow: none; --shadow-lift: 0 8px 24px rgba(var(--shadow-rgb), .35); }
+
+/* Header: lighter, no glow line */
+.topbar::after { opacity: .35; height: 1px; }
+.brand-logo { border-width: 1px; box-shadow: none; }
+.badge-admin { box-shadow: none; }
+
+/* Wide screens: tabs as quiet text buttons, the open one tinted gold */
+.tabs { background: none; border: 0; box-shadow: none; padding: 0; gap: 2px; }
+.tab { min-height: 40px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+.tab:hover { background: rgba(var(--hi-rgb), .05); }
+.tab.active { color: var(--gold); background: rgba(var(--gold-rgb), .12); box-shadow: none; }
+.tab-more { display: none; }
+
+/* Switch between related screens: chips */
+.seg-tabs, .cb .seg-tabs { display: flex; gap: 6px; padding: 0; margin: 0 0 16px; border: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; }
+.seg-tabs .seg-btn, .cb .seg-tabs .seg-btn { min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 13px; font-weight: 600; box-shadow: none; }
+.seg-tabs .seg-btn:hover, .cb .seg-tabs .seg-btn:hover { background: var(--card-2); color: var(--text); }
+.seg-tabs .seg-btn.on, .cb .seg-tabs .seg-btn.on { background: var(--text); color: var(--bg); border: 0; font-weight: 700; }
+.seg-tabs .seg-btn.on span { background: rgba(var(--bg-rgb), .15); }
+
+/* Page titles: plain and smaller */
+.cb .page-head h2, .page-head h2 { font-family: var(--body-font); font-weight: 800; font-size: clamp(24px, 3vw, 30px); letter-spacing: -.01em; color: var(--text); background: none; -webkit-text-fill-color: currentColor; filter: none; }
+.cb .page-head h2::after, .page-head h2::after { display: none; }
+.cb .page-head p, .page-head p { font-size: 14px; }
+
+/* Cards: flat, one surface, no inner glow */
+.panel, .cb .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none; }
+.cb .panel-head { border-radius: var(--radius) var(--radius) 0 0; background: none; }
+.cb .panel-head h3 { letter-spacing: 0; text-transform: none; font-size: 15px; }
+.cb .panel-head h3::before { display: none; }
+
+/* Buttons: a touch smaller, no lift shadows */
+.btn { min-height: 42px; padding: 0 18px; box-shadow: none !important; }
+.btn:hover { transform: none; filter: brightness(1.08); }
+
+/* More sheet (phones) */
+.more-menu { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .55); }
+.more-panel { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 14px;
+  padding: 10px 16px calc(84px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--bg-2); border-top: 1px solid var(--line-2);
+  animation: more-up .22s var(--ease); }
+@keyframes more-up { from { transform: translateY(30px); opacity: 0; } }
+.more-grip { width: 40px; height: 4px; margin: 0 auto 2px; border-radius: 999px; background: var(--line-2); }
+.more-who { display: flex; align-items: center; gap: 12px; }
+.more-who > div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.more-who strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-who small { color: var(--muted); font-size: 13px; }
+.more-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); color: var(--gold); font-weight: 800; font-size: 17px; }
+.more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.more-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border: 1px solid transparent; border-radius: 14px;
+  background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.more-tile svg { width: 38px; height: 38px; padding: 9px; box-sizing: border-box; border-radius: 12px; background: rgba(var(--gold-rgb), .14); color: var(--gold); }
+.more-tile:nth-child(even) svg { background: rgba(var(--red-rgb), .16); color: var(--red-soft); }
+.more-tile.active { border-color: rgba(var(--gold-rgb), .5); }
+.more-tile .tab-count { top: 8px; right: 10px; }
+.more-out { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--card); color: var(--neg); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; text-align: start; }
+.more-menu[hidden] { display: none; }
+
+@media (max-width: 820px) {
+  /* Header: one slim row — crest, season, then bell and who's signed in. Language and log out live in More. */
+  .topbar { display: flex; flex-wrap: nowrap; gap: 8px; min-height: 56px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .topbar .brand { flex: none; }
+  .topbar .brand-text { display: none; }
+  .brand-logo { width: 34px; height: 34px; }
+  .topbar .who { display: flex; flex: 1; min-width: 0; gap: 6px; margin: 0; }
+  .topbar #season-chip { order: 0; min-width: 0; max-width: 60%; margin-right: auto; }
+  .topbar #season-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar #bell { order: 1; }
+  .topbar #who-badge { order: 2; flex: none; }
+  .topbar .lang-btn, .topbar [data-action="logout"], .topbar .save-status { display: none; }
+  .topbar .icon-btn { width: 38px; height: 38px; min-height: 38px; border-color: transparent; background: none; }
+  /* Who's signed in: just a round badge with the icon */
+  .topbar .badge { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0; gap: 0; }
+  .topbar .badge svg { width: 16px; height: 16px; }
+
+  /* Bottom bar: flat, full width, five labelled entries */
+  .tabs { left: 0; right: 0; bottom: 0; padding: 6px 6px max(8px, env(safe-area-inset-bottom)); gap: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+    background: var(--bg-2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; z-index: 35; }
+  .tab, .tab.active { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; min-height: 52px; padding: 4px 2px; border-radius: 12px; font-size: 11px; font-weight: 600; background: none; transition: color .15s; }
+  .tab span, .tab.active span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab.active { color: var(--gold); font-weight: 700; }
+  .tab svg { width: 22px; height: 22px; }
+  .tab-extra { display: none; }
+  .tab-more { display: flex; }
+  .tab .tab-count { top: 0; right: calc(50% - 22px); }
+  .view { padding: 16px 16px 96px; }
+  .toast { bottom: 88px; }
+
+  /* Rows of action buttons: smaller, side by side */
+  .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+  .page-head { margin-bottom: 12px; }
+}
+
+/* Small labels: sentence case instead of spaced capitals */
+.stat span, .pnet small, .day-kind, .lg-label, .me-label, .league-figs span, .league-sub, .counter span, .net-hero span, .image-fields span,
+.st-summary span, .st-title span, .season-menu-head, .ann-status, .fx-kicker, .fx-group, .nm-kicker, .nm-block span, .hero-hello, .hero-fig span,
+.hero-form > span, .mp-figs small, .pu-sub, .todo-title, .hpl-lead h4, .so-far span, .acc-figs span, .gx-sub, .pf-strip span, .bd-form label, .bday-kicker,
+.cb .stat span {
+  text-transform: none !important; letter-spacing: 0 !important; font-weight: 600;
+}
+
+/* Money: where the team stands */
+.money-hero { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.mh-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mh-top small { color: var(--muted); font-size: 13px; }
+.mh-pct { font-size: 12px; font-weight: 700; color: var(--gold); padding: 3px 9px; border-radius: 999px; background: rgba(var(--gold-rgb), .12); }
+.mh-big { font-size: clamp(28px, 6vw, 36px); font-weight: 800; line-height: 1.1; }
+.mh-big.neg { color: var(--neg); }
+.mh-bar { height: 6px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
+.mh-bar span { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.mh-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mh-figs > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mh-figs small { color: var(--muted); font-size: 12px; }
+.mh-figs b { font-size: 15px; }
+.mh-figs b.neg { color: var(--neg); }
+.mh-figs b.pos { color: var(--pos); }

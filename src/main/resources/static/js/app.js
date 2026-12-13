@@ -46,14 +46,15 @@
     { id: 'settings', label: 'Settings', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' }
   ];
 
-  // The bar shows six entries, not every screen: related screens share one entry and a switch at the top of the page.
+  // Related screens share one entry and a switch at the top of the page. On phones the bar shows the first four
+  // entries the person can open plus More; the rest are in the More sheet.
   const SEG_LABEL = { days: 'Days', stats: 'Stats', news: 'News', announce: 'Announcements', polls: 'Polls', kit: 'Kit', players: 'Squad', shirtpay: 'Shirt money', accounts: 'Accounts', games: 'Matches', contrib: 'Contributions', money: 'Money' };
   const GROUPS = [
     { id: 'summary', label: 'Home', tabs: ['summary'] },
     { id: 'matches', label: 'Matches', tabs: ['days', 'games', 'stats'], icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' },
-    { id: 'tournament', label: 'Tournament', tabs: ['tournament'] },
     { id: 'money', label: 'Money', tabs: ['money', 'contrib'] },
     { id: 'players', label: 'Team', tabs: ['players', 'shirtpay', 'accounts'] },
+    { id: 'tournament', label: 'Tournament', tabs: ['tournament'] },
     { id: 'news', label: 'News', tabs: ['news', 'announce', 'polls', 'kit'] },
     { id: 'requests', label: 'Requests', tabs: ['requests'] },
     { id: 'profile', label: 'Profile', tabs: ['profile'] },
@@ -779,6 +780,7 @@
 
   // The season dropdown under the trophy chip in the top bar: every season, newest first.
   let seasonMenu = false;
+  let moreMenu = false;                       // the More sheet on phones (screens that don't fit in the bottom bar)
   function seasonMenuHtml() {
     const item = (id, name, sub, on) => `<button class="season-opt ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on}" data-action="${id ? 'open-season' : 'leave-season'}" ${id ? `data-id="${esc(id)}"` : ''}>
         <span class="season-text"><strong>${esc(name)}</strong><small>${sub}</small></span>${on ? `<span class="season-on">${icon('<path d="M20 6 9 17l-5-5"/>', 16)}</span>` : ''}</button>`;
@@ -2303,14 +2305,31 @@
     const visibleIn = g => g.tabs.filter(id => shown(tabDef(id)));
     const here = GROUPS.find(g => g.tabs.includes(tab));
     if (here) lastIn[here.id] = tab;
-    $('#tabs').innerHTML = GROUPS.filter(g => visibleIn(g).length).map(g => {
+    // Phones show the first four entries and a More button; the rest open in the More sheet. Wide screens show them all.
+    const groups = GROUPS.filter(g => visibleIn(g).length);
+    const extras = groups.slice(4);
+    const groupBtn = (g, cls) => {
       const open = visibleIn(g);
       const target = open.includes(lastIn[g.id]) ? lastIn[g.id] : open[0];
       const on = g === here;
       const waiting = g.id === 'requests' ? inboxCount() : 0;
-      return `<button class="tab ${on ? 'active' : ''}" data-action="tab" data-tab="${target}" title="${g.label}" aria-label="${waiting ? `${g.label}, ${waiting} waiting` : g.label}" ${on ? 'aria-current="page"' : ''}>
+      return `<button class="${cls} ${on ? 'active' : ''}" data-action="tab" data-tab="${target}" title="${g.label}" aria-label="${waiting ? `${g.label}, ${waiting} waiting` : g.label}" ${on ? 'aria-current="page"' : ''}>
         ${icon(g.icon || tabDef(g.tabs[0]).icon)}<span>${g.label}</span>${waiting ? `<b class="tab-count">${waiting}</b>` : ''}</button>`;
-    }).join('');
+    };
+    const extraWaiting = extras.some(g => g.id === 'requests') ? inboxCount() : 0;
+    $('#tabs').innerHTML = groups.map((g, i) => groupBtn(g, i < 4 ? 'tab' : 'tab tab-extra')).join('')
+      + `<button class="tab tab-more ${moreMenu || extras.includes(here) ? 'active' : ''}" data-action="open-more" aria-haspopup="menu" aria-expanded="${moreMenu}" aria-label="More">
+        ${icon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span>More</span>${extraWaiting ? `<b class="tab-count">${extraWaiting}</b>` : ''}</button>`;
+    const more = $('#more-menu');
+    more.hidden = !moreMenu;
+    more.innerHTML = moreMenu ? `<div class="more-panel" role="menu" aria-label="More">
+        <div class="more-grip" aria-hidden="true"></div>
+        <div class="more-who"><span class="more-avatar">${esc((isAdmin() ? 'Admin' : session.name || '?').slice(0, 1).toUpperCase())}</span>
+          <div><strong>${esc(isAdmin() ? 'Admin' : session.name || '')}</strong><small>${isAdmin() ? 'Full access' : isManager() ? 'Manager' : isUser() ? 'Player' : 'View only'}</small></div>
+          <button class="btn btn-ghost small" data-action="lang">${window.I18N && I18N.lang === 'ur' ? 'English' : 'اردو'}</button></div>
+        ${extras.length ? `<div class="more-grid">${extras.map(g => groupBtn(g, 'more-tile')).join('')}</div>` : ''}
+        <button class="more-out" data-action="logout">${icon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>', 18)}<span>Log out</span></button>
+      </div>` : '';
     // Related screens share an entry in the bar; this switch moves between them.
     const groupSeg = () => {
       const open = here ? visibleIn(here) : [];
@@ -3518,10 +3537,7 @@
           ${(seasons || []).length ? `<button class="btn btn-ghost" data-action="share-dues">${IMAGE_ICON} Season dues picture</button>` : ''}
           <button class="btn btn-gold" data-action="share-image">${IMAGE_ICON} Share as image</button></div>` : '')}
       ${myBalance()}
-      ${leagueBlock()}
-      ${shirtBlock()}
-      ${chargesBlock()}
-      <div class="stats" ${ownOnly() ? 'hidden' : ''}>${cards.map(c => `<div class="stat ${c.cls}"><span>${c.label}</span><strong>${c.value}</strong><small>${esc(c.note)}</small></div>`).join('')}</div>
+      ${ownOnly() ? '' : moneyHero(t, admin)}
       ${warningBanner()}
       <div class="summary-grid">
         <section class="panel">
@@ -3529,7 +3545,27 @@
           ${rows ? `<div class="plist">${rows}</div>` : emptyPlayers()}
         </section>
         ${table}
-      </div></div>`;
+      </div>
+      ${leagueBlock()}
+      ${shirtBlock()}
+      ${chargesBlock()}
+      <div class="stats" ${ownOnly() ? 'hidden' : ''}>${cards.map(c => `<div class="stat ${c.cls}"><span>${c.label}</span><strong>${c.value}</strong><small>${esc(c.note)}</small></div>`).join('')}</div></div>`;
+  }
+
+  // Money: where the team stands at a glance — what is still to come in, how much is in, and where it sits.
+  function moneyHero(t, admin) {
+    const due = t.collected + t.owed;
+    const pct = due > 0 ? Math.round(t.collected / due * 100) : 100;
+    return `<section class="panel money-hero">
+      <div class="mh-top"><small>${t.owed > 0 ? (admin ? 'Still owed to you' : 'Still to collect') : 'Everyone has paid'}</small><span class="mh-pct">${pct}% in</span></div>
+      <strong class="mh-big ${t.owed > 0 ? 'neg' : ''}">${fmt(t.owed)}</strong>
+      <div class="mh-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Collected"><span style="width:${pct}%"></span></div>
+      <div class="mh-figs">
+        <div><small>Collected</small><b>${fmt(t.collected)}</b></div>
+        <div><small>${admin ? 'In my account' : 'With the manager'}</small><b class="${t.cashInHand < 0 ? 'neg' : ''}">${fmtNet(t.cashInHand).replace(/^\+/, '')}</b></div>
+        <div><small>${admin ? 'You pay back' : 'To be paid back'}</small><b class="pos">${fmt(t.payBack)}</b></div>
+      </div>
+    </section>`;
   }
 
   // ---------- Home: what's coming up, and anything that needs you ----------
@@ -6255,7 +6291,7 @@ ${tabRows.map(r => {
   function findExpense(el) { return (state.expenses[el.dataset.day] || []).find(e => e.id === el.dataset.id); }
 
   const actions = {
-    tab(el) { tab = el.dataset.tab; saveTab(); sheet = null; render(); animateView(); window.scrollTo({ top: 0 }); if (tab === 'announce') loadAnnouncements(); if (tab === 'news' || tab === 'tournament') { loadNews(); loadHpl(); } if (tab === 'accounts') loadAccounts(); if (tab === 'requests') { loadInbox(); loadAccounts(); } if (tab === 'settings' && isUser()) refreshMe(); },
+    tab(el) { moreMenu = false; tab = el.dataset.tab; saveTab(); sheet = null; render(); animateView(); window.scrollTo({ top: 0 }); if (tab === 'announce') loadAnnouncements(); if (tab === 'news' || tab === 'tournament') { loadNews(); loadHpl(); } if (tab === 'accounts') loadAccounts(); if (tab === 'requests') { loadInbox(); loadAccounts(); } if (tab === 'settings' && isUser()) refreshMe(); },
     'ann-template'(el) {
       const x = ANN_TEMPLATES.find(y => y.id === el.dataset.t);
       if (!x) return;
@@ -6902,6 +6938,8 @@ ${tabRows.map(r => {
     'open-season'(el) { seasonMenu = false; if (archive && archive.id === el.dataset.id) { sheet = null; render(); } else openSeason(el.dataset.id); },
     'leave-season'() { seasonMenu = false; if (!archive) { sheet = null; render(); } else leaveSeason(); },
     'open-seasons'() { seasonMenu = !seasonMenu; render(); },
+    'open-more'() { moreMenu = !moreMenu; seasonMenu = false; render(); },
+    lang() { I18N.toggle(); },
     async 'season-all-stats'() {
       seasonMenu = false;
       if (archive) await leaveSeason();
@@ -7698,6 +7736,8 @@ ${tabRows.map(r => {
     document.addEventListener('click', e => {
       // A tap anywhere outside the season dropdown closes it.
       if (seasonMenu && !e.target.closest('#season-menu, #season-chip')) { seasonMenu = false; render(); }
+      // A tap on the dimmed page around the More sheet closes it.
+      if (moreMenu && !e.target.closest('.more-panel, .tab-more')) { moreMenu = false; render(); }
       const el = e.target.closest('[data-action]');
       if (!el || el.disabled) return;
       const fn = actions[el.dataset.action];

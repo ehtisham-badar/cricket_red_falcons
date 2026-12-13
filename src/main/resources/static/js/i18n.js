@@ -17,7 +17,7 @@
   const DICT = {
     // navigation and chrome
     'Summary': 'خلاصہ', 'Home': 'ہوم', 'Money': 'رقم', 'Team': 'ٹیم', 'For you': 'آپ کے لیے', 'Open Money': 'رقم کھولیں', 'Choose name': 'نام چنیں', 'No upcoming match yet': 'ابھی کوئی آنے والا میچ نہیں', 'Polls': 'پولز', 'Home cards': 'ہوم کارڈ', 'Days': 'دن', 'Stats': 'اعداد و شمار', 'Players': 'کھلاڑی', 'Announce': 'اعلانات', 'Settings': 'ترتیبات',
-    'Admin': 'ایڈمن', 'Switch user': 'صارف تبدیل کریں', 'Log out': 'لاگ آؤٹ', 'Log out?': 'لاگ آؤٹ کریں؟', 'Notifications': 'اطلاعات', 'Close': 'بند کریں', 'Back': 'واپس',
+    'Admin': 'ایڈمن', 'More': 'مزید', 'Still to collect': 'ابھی وصول کرنا باقی', 'Everyone has paid': 'سب نے ادا کر دیا', 'Full access': 'مکمل رسائی', 'Manager': 'مینیجر', 'View only': 'صرف دیکھنے کے لیے', 'Switch user': 'صارف تبدیل کریں', 'Log out': 'لاگ آؤٹ', 'Log out?': 'لاگ آؤٹ کریں؟', 'Notifications': 'اطلاعات', 'Close': 'بند کریں', 'Back': 'واپس',
     'Cricket Club Ledger': 'کرکٹ کلب لیجر', 'Red Falcons': 'ریڈ فالکنز', 'Cricket Club': 'کرکٹ کلب', 'Cricket Club · Team Ledger': 'کرکٹ کلب · ٹیم لیجر',
     'Loading the ledger…': 'لیجر لوڈ ہو رہا ہے…', 'Enter': 'داخل ہوں', 'Enter your name': 'اپنا نام لکھیں', 'Verify': 'تصدیق کریں',
     'Which player are you?': 'آپ کون سے کھلاڑی ہیں؟', 'Choose your name': 'اپنا نام چنیں', 'Choose your name…': 'اپنا نام چنیں…',
@@ -196,6 +196,7 @@
   };
 
   const PATTERNS = [
+    [/^(\d+)% in$/, (m) => `${m[1]}% وصول`],
     [/^(\d+) players? · (\d+) trainings? · (\d+) match(?:es)?$/, (m) => `${m[1]} کھلاڑی · ${m[2]} ٹریننگ · ${m[3]} میچ`],
     [/^(-?\d+)° \/ (-?\d+)° · (\d+|—)% chance of rain · wind (\d+) km\/h$/, (m) => `${m[1]}° / ${m[2]}° · بارش کا امکان ${m[3]}% · ہوا ${m[4]} کلومیٹر فی گھنٹہ`],
     [/^Forecast for (.+)$/, (m) => `${m[1]} کا موسم`],
