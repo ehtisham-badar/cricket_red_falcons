@@ -780,7 +780,8 @@
 
   // The season dropdown under the trophy chip in the top bar: every season, newest first.
   let seasonMenu = false;
-  let moreMenu = false;                       // the More sheet on phones (screens that don't fit in the bottom bar)
+  let moreMenu = false;
+  let addMenu = false;                        // the Add day menu on Days                       // the More sheet on phones (screens that don't fit in the bottom bar)
   function seasonMenuHtml() {
     const item = (id, name, sub, on) => `<button class="season-opt ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on}" data-action="${id ? 'open-season' : 'leave-season'}" ${id ? `data-id="${esc(id)}"` : ''}>
         <span class="season-text"><strong>${esc(name)}</strong><small>${sub}</small></span>${on ? `<span class="season-on">${icon('<path d="M20 6 9 17l-5-5"/>', 16)}</span>` : ''}</button>`;
@@ -3609,11 +3610,14 @@
     const open = '<button class="btn btn-ghost small" data-action="tab" data-tab="money">Open Money</button>';
     if (realAdmin()) {
       const t = C.totals(state, fmt);
-      return `<section class="panel glance"><div class="glance-row">
-          <div><small>Collected</small><strong>${fmt(t.collected)}</strong></div>
-          <div><small>Still owed to you</small><strong class="neg">${fmt(t.owed)}</strong></div>
-          <div><small>In my account</small><strong>${fmtNet(t.cashInHand).replace(/^\+/, '')}</strong></div>
-        </div>${open}</section>`;
+      const due = t.collected + t.owed;
+      const pct = due > 0 ? Math.round(t.collected / due * 100) : 100;
+      return `<button class="panel glance home-money" data-action="tab" data-tab="money">
+        <span class="mh-top"><small>Collected so far</small><span class="mh-link">Open Money ›</span></span>
+        <strong class="hm-big">${fmt(t.collected)} <small>of ${fmt(due)}</small></strong>
+        <span class="mh-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Collected"><span style="width:${pct}%"></span></span>
+        <small class="${t.owed > 0 ? 'neg' : 'muted'}">${t.owed > 0 ? `${fmt(t.owed)} still owed to you` : 'Everyone has paid'}</small>
+      </button>`;
     }
     const me = myPlayer();
     if (!me) return '';
@@ -3641,20 +3645,6 @@
     </section>`;
   }
 
-  // Shortcut tiles under the hero, to the screens this viewer can open.
-  function quickTiles() {
-    const ic = id => (TABS.find(t => t.id === id) || {}).icon || '';
-    const tiles = [
-      daysVisible() && ['days', 'Matches'],
-      ['players', 'Squad'],
-      statsVisible() && ['stats', 'Stats'],
-      ['news', 'News'],
-      ['money', 'Money']
-    ].filter(Boolean);
-    return `<nav class="quick-tiles" aria-label="Shortcuts">${tiles.map(([id, label]) =>
-      `<button class="qt" data-action="tab" data-tab="${id}"><span class="qt-ico">${icon(ic(id), 22)}</span><span>${label}</span></button>`).join('')}</nav>`;
-  }
-
   // A player's own orders (a shirt): what each costs them and whether the admin has marked their money as sent.
   function myOrdersCard() {
     if (realAdmin()) return '';
@@ -3677,11 +3667,17 @@
   }
 
   // The top of Home: the crest, a greeting, and how the season is going (record, form, league position).
-  function homeHero() {
+  // Home: who's signed in, then (further down) the season record and form.
+  function homeHello() {
     const hour = new Date().getHours();
     const hello = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     const me = !realAdmin() ? myPlayer() : null;
     const first = ((me ? me.name : session && session.name) || '').trim().split(/\s+/)[0];
+    return `<div class="home-hello"><span class="hero-hello">${esc(hello)}${first ? `, ${esc(first)}` : ''}</span>
+      <h2>Red Falcons</h2><span class="muted">${esc(leagueName())} · ${state.players.length} in the squad</span></div>`;
+  }
+
+  function homeRecord() {
     const played = C.matches(state).filter(m => !m.test && m.finished && matchVisible(m));
     const won = played.filter(m => m.result === 'win').length;
     const lost = played.filter(m => m.result === 'loss').length;
@@ -3690,17 +3686,7 @@
     const table = hpl && hpl.available ? (hpl.pointsTable || []).filter(r => r.round === (hpl.pointsTable[0] || {}).round) : [];
     const pos = table.findIndex(r => isUs(r.team));
     const fig = (value, label, cls = '') => `<div class="hero-fig ${cls}"><strong>${value}</strong><span>${label}</span></div>`;
-    return `<section class="home-hero">
-      <span class="hero-pitch" aria-hidden="true"></span>
-      <span class="hero-mark" aria-hidden="true"></span>
-      <div class="hero-top">
-        <span class="hero-crest"><img src="img/logo.jpeg" alt="Red Falcons crest"></span>
-        <div class="hero-title">
-          <span class="hero-hello">${esc(hello)}${first ? `, ${esc(first)}` : ''}</span>
-          <h2>Red Falcons</h2>
-          <span class="hero-league">${esc(leagueName())} · ${state.players.length} in the squad</span>
-        </div>
-      </div>
+    return `<section class="home-hero home-record">
       <div class="hero-strip">
         ${fig(played.length, played.length === 1 ? 'Match' : 'Matches')}
         ${fig(won, won === 1 ? 'Win' : 'Wins', 'win')}
@@ -3717,13 +3703,13 @@
   function viewHome() {
     const next = nextMatchCard();
     return `
-      ${homeHero()}
+      ${homeHello()}
       ${birthdayBanner()}
-      ${quickTiles()}
-      ${moneyGlance()}
       ${todoCard()}
       ${next || `<section class="panel empty-next"><span class="pp-ico">${icon('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', 22)}</span>
         <div class="pp-text"><strong>No upcoming match yet</strong><small>${isAdmin() ? 'Add one on the Days tab and it shows here with a countdown.' : 'When the next match is added, it shows here with a countdown.'}</small></div></section>`}
+      ${moneyGlance()}
+      ${homeRecord()}
       ${myOrdersCard()}
       ${pollsPanel()}
       ${fixturesPanel()}
@@ -3811,74 +3797,68 @@
     const admin = isAdmin();
     const stats = C.allStats(state);
     const max = state.settings.maxPerMatch;
-    const card = d => {
+    // One row per day: a date badge, what it is, who came and the split; tapping it opens the day.
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const row = d => {
       const s = stats[d.id];
-      const items = C.dayExpenses(state, d.id).filter(e => e.item || C.num(e.amount) > 0);
-      const count = d.type === 'match' ? `${s.n} / ${max} played${state.twelfth[d.id] ? ' + 12th' : ''}` : `${s.n} arrived`;
-      const share = s.n > 0 && s.common > 0 ? `${fmt(s.share)} each${s.common < s.amount ? ' + extras' : ''}` : s.amount > s.common ? 'Chosen players' : '—';
-      const tour = d.type === 'match' ? C.tournamentStats(state, stats) : null;
-      const leagueEach = tour && tour.fee > 0 && s.payers > 0 ? `<div class="amount league-each"><span>League share</span><strong>${fmt(C.round2(tour.perMatch / s.payers))} each</strong></div>` : '';
-      const status = d.test ? `<span class="match-status test">${icon('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', 14)} Test match · never charged</span>` : d.type === 'match' ? (d.finished
-        ? `<span class="match-status done">${icon('<path d="M20 6 9 17l-5-5"/>', 14)} Finished · charged</span>`
-        : `<span class="match-status open">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 14)} Not charged yet</span>`) : '';
-      const removable = admin && !d.test;
-      return `<article class="day-card ${d.type}">
-        <header>
-          <span class="day-kind">${d.test ? 'Test match' : d.type === 'match' ? 'Match' : 'Training'}</span>
-          <h3>${d.label}</h3>
-          ${removable ? `<button class="icon-btn danger" data-action="remove-${d.type}" data-id="${esc(d.id)}" aria-label="Remove ${d.label}">${X_ICON}</button>` : ''}
-          ${d.type === 'match' && (!admin || d.test) && matchInfo(d) ? `<p class="match-info">${esc(matchInfo(d))}</p>` : ''}
-          ${status}
-        </header>
-        ${d.type === 'match' && admin && !d.test ? `<div class="match-fields">
-          <input class="field" type="date" value="${esc(d.date)}" data-input="match-date" data-id="${esc(d.id)}" aria-label="Match date">
-          <input class="field" type="time" value="${esc(d.time)}" data-input="match-time" data-id="${esc(d.id)}" aria-label="Kick-off time (leave empty until confirmed)" title="Kick-off time — leave empty until it is confirmed">
-          <input class="field" type="text" placeholder="Opponent" value="${esc(d.opponent)}" maxlength="80" list="hpl-teams" data-input="match-opponent" data-id="${esc(d.id)}" data-focus="mopp-${esc(d.id)}" aria-label="Opponent">
-          <input class="field" type="text" placeholder="Venue" value="${esc(d.venue)}" maxlength="80" data-input="match-venue" data-id="${esc(d.id)}" data-focus="mven-${esc(d.id)}" aria-label="Venue">
-        </div>` : ''}
-        ${d.type === 'training' ? (admin
-          ? `<input class="field" type="text" placeholder="Description (e.g. Nets at club)" value="${esc(d.desc)}" data-input="training-desc" data-id="${esc(d.id)}" data-focus="desc-${esc(d.id)}" maxlength="200">`
-          : `<p class="desc">${esc(d.desc) || '<span class="muted">No description</span>'}</p>`) : ''}
-        <div class="amount"><span>Total spent</span><strong>${s.amount > 0 ? fmt(s.amount) : '—'}</strong></div>
-        ${leagueEach}
-        ${admin && d.type === 'match' && !d.test && tour ? (() => { const c = matchCost(d, s, tour); return c.total > 0
-          ? `<div class="amount match-cost-line"><span>Total match cost <small>admin only</small></span><strong>${fmt(c.total)}</strong></div>` : ''; })() : ''}
-        ${items.length ? `<ul class="mini-items">${items.slice(0, 3).map(e => `<li><span>${esc(e.item) || 'Item'}<small>${esc(playerName(e.paidBy))}</small></span><span>${fmt(C.num(e.amount))}</span></li>`).join('')}
-          ${items.length > 3 ? `<li class="more">+${items.length - 3} more</li>` : ''}</ul>` : '<p class="muted mini-empty">No expenses yet</p>'}
-        <div class="day-meta"><span>${count}</span><span class="share">${share}</span></div>
-        <button class="btn btn-block ${d.type === 'match' ? 'btn-gold' : 'btn-primary'}" data-action="open-day" data-id="${esc(d.id)}">
-          ${admin ? 'Expenses & attendance' : 'See details'}</button>
-      </article>`;
+      const isMatch = d.type === 'match';
+      const dt = isMatch && d.date ? new Date(`${d.date}T00:00:00`) : null;
+      const badge = dt ? `<small>${MON[dt.getMonth()]}</small><b>${dt.getDate()}</b>` : `<small>${isMatch ? 'Match' : 'Training'}</small><b>${d.short.replace(/^\D+/, '')}</b>`;
+      const count = isMatch ? `${s.n} / ${max} played${state.twelfth[d.id] ? ' + 12th' : ''}` : `${s.n} arrived`;
+      const share = s.n > 0 && s.common > 0 ? `${fmt(s.share)} each${s.common < s.amount ? ' + extras' : ''}` : s.amount > s.common ? 'Chosen players' : '';
+      const title = isMatch ? (d.opponent ? `vs ${esc(d.opponent)}` : d.label) : (esc(d.desc) || d.label);
+      const sub = (isMatch ? [d.opponent || d.test ? d.label : '', d.time ? fmtClock(d.time) : '', esc(d.venue), count] : [d.desc ? d.label : '', count, share]).filter(Boolean).join(' · ');
+      const days = dt ? dayDiff(d.date) : null;
+      const tag = d.test ? ['test', 'Test']
+        : !isMatch ? (s.amount > 0 ? ['spent', fmt(s.amount)] : null)
+        : d.finished ? (d.result === 'win' ? ['win', 'Won'] : d.result === 'loss' ? ['loss', 'Lost'] : d.result === 'tie' ? ['spent', 'Tied'] : ['done', 'Played'])
+        : days === 0 ? ['soon', 'Today'] : days === 1 ? ['soon', 'Tomorrow'] : days > 1 ? ['soon', `In ${days} days`] : ['open', 'Not charged yet'];
+      return `<button class="day-row ${d.type} ${d.finished ? 'played' : ''}" data-action="open-day" data-id="${esc(d.id)}">
+        <span class="dr-date">${badge}</span>
+        <span class="dr-main"><strong>${title}</strong><small>${sub}</small></span>
+        ${tag ? `<span class="dr-tag t-${tag[0]}">${tag[1]}</span>` : ''}
+        ${icon('<path d="m9 18 6-6-6-6"/>', 16)}
+      </button>`;
     };
     const all = C.days(state);
     const folded = readStore(COLLAPSED_KEY) || {};
     const trainings = all.filter(d => d.type === 'training');
     const matches = all.filter(d => d.type === 'match' && !d.test && matchVisible(d));
     const tests = all.filter(d => d.test && matchVisible(d));
+    const upcoming = matches.filter(d => !d.finished);
+    const played = matches.filter(d => d.finished).reverse();
 
     return `
-      ${pageHead('Days', 'Each day’s expenses are split among the players who attended. Whoever paid for an item gets it credited.',
-        admin ? `<div class="share-row">
-          <button class="btn btn-primary" data-action="add-training">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add training</button>
-          <button class="btn btn-gold" data-action="add-match">${icon('<path d="M12 5v14M5 12h14"/>', 18)} Add match</button>
-          <button class="btn btn-ghost" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} Add 5 test matches</button></div>` : '')}
+      ${pageHead('Days', 'Each day’s expenses are split among the players who attended. Whoever paid for an item gets it credited.')}
+      ${admin ? `<div class="fab-wrap">
+        ${addMenu ? `<div class="fab-menu" role="menu">
+          <button role="menuitem" data-action="add-match">${icon('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', 18)} Match</button>
+          <button role="menuitem" data-action="add-training">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 18)} Training</button>
+          <button role="menuitem" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} 5 test matches</button>
+        </div>` : ''}
+        <button class="fab" data-action="toggle-add" aria-haspopup="menu" aria-expanded="${addMenu}">${icon(addMenu ? '<path d="M18 6 6 18M6 6l12 12"/>' : '<path d="M12 5v14M5 12h14"/>', 20)} ${addMenu ? 'Close' : 'Add day'}</button>
+      </div>` : ''}
       ${warningBanner()}
       ${tournamentPanel()}
       ${trainings.length ? `<section class="day-group ${folded.training ? 'folded' : ''}">
         <div class="group-row">${groupHead('training', 'Trainings', trainings.length)}</div>
-        ${folded.training ? '' : `<div class="day-grid">${trainings.map(card).join('')}</div>`}
+        ${folded.training ? '' : `<div class="day-list">${trainings.map(row).join('')}</div>`}
       </section>` : ''}
-      ${matches.length ? `<section class="day-group ${folded.match ? 'folded' : ''}">
-        <div class="group-row">${groupHead('match', 'Matches', matches.length)}</div>
-        ${folded.match ? '' : `<div class="day-grid matches">${matches.map(card).join('')}</div>`}
+      ${upcoming.length ? `<section class="day-group ${folded.match ? 'folded' : ''}">
+        <div class="group-row">${groupHead('match', 'Coming up', upcoming.length)}</div>
+        ${folded.match ? '' : `<div class="day-list">${upcoming.map(row).join('')}</div>`}
       </section>` : ''}
-      ${!trainings.length && !matches.length && !tests.length ? `<div class="empty st-empty"><p>No trainings or matches yet.${admin ? ' Add one with the buttons above.' : ''}</p></div>` : ''}
+      ${played.length ? `<section class="day-group ${folded.played ? 'folded' : ''}">
+        <div class="group-row">${groupHead('played', 'Played', played.length)}</div>
+        ${folded.played ? '' : `<div class="day-list">${played.map(row).join('')}</div>`}
+      </section>` : ''}
+      ${!trainings.length && !matches.length && !tests.length ? `<div class="empty st-empty"><p>No trainings or matches yet.${admin ? ' Add one with the Add day button.' : ''}</p></div>` : ''}
       ${tests.length ? `<section class="day-group ${folded.test ? 'folded' : ''}">
         <div class="group-row">
           ${groupHead('test', 'Test matches', tests.length)}
           ${admin ? `<button class="btn btn-danger" data-action="remove-test-matches">${X_ICON} Delete test matches</button>` : ''}
         </div>
-        ${folded.test ? '' : `<div class="day-grid matches">${tests.map(card).join('')}</div>`}
+        ${folded.test ? '' : `<div class="day-list">${tests.map(row).join('')}</div>`}
       </section>` : ''}`;
   }
 
@@ -5878,6 +5858,15 @@ ${tabRows.map(r => {
         <div><strong>${s.n > 0 && s.common > 0 ? fmt(s.share) : '—'}</strong><span>${s.common < s.amount ? 'each + extras' : 'each'}</span></div>
       </div>
       <div class="sheet-body">
+        ${isAdmin() && !d.test ? `<div class="day-edit">
+          ${isMatch ? `<div class="match-fields">
+            <input class="field" type="date" value="${esc(d.date)}" data-input="match-date" data-id="${esc(d.id)}" aria-label="Match date">
+            <input class="field" type="time" value="${esc(d.time)}" data-input="match-time" data-id="${esc(d.id)}" aria-label="Kick-off time (leave empty until confirmed)" title="Kick-off time — leave empty until it is confirmed">
+            <input class="field" type="text" placeholder="Opponent" value="${esc(d.opponent)}" maxlength="80" list="hpl-teams" data-input="match-opponent" data-id="${esc(d.id)}" data-focus="mopp-${esc(d.id)}" aria-label="Opponent">
+            <input class="field" type="text" placeholder="Venue" value="${esc(d.venue)}" maxlength="80" data-input="match-venue" data-id="${esc(d.id)}" data-focus="mven-${esc(d.id)}" aria-label="Venue">
+          </div>` : `<input class="field" type="text" placeholder="Description (e.g. Nets at club)" value="${esc(d.desc)}" data-input="training-desc" data-id="${esc(d.id)}" data-focus="desc-${esc(d.id)}" maxlength="200" aria-label="Description">`}
+          <button class="btn btn-ghost small danger-text" data-action="remove-${d.type}" data-id="${esc(d.id)}">${X_ICON} Remove ${d.label}</button>
+        </div>` : ''}
  ${isMatch && !isAdmin() && canPickXi(d) ? lineupBox(d, s) : ''}
         ${isMatch && isAdmin() ? `<div class="xi-actions">
           <button class="btn btn-ghost" data-action="random-xi" data-id="${esc(d.id)}">${DICE_ICON} Random XI + 12th</button>
@@ -6938,6 +6927,7 @@ ${tabRows.map(r => {
     'open-season'(el) { seasonMenu = false; if (archive && archive.id === el.dataset.id) { sheet = null; render(); } else openSeason(el.dataset.id); },
     'leave-season'() { seasonMenu = false; if (!archive) { sheet = null; render(); } else leaveSeason(); },
     'open-seasons'() { seasonMenu = !seasonMenu; render(); },
+    'toggle-add'() { addMenu = !addMenu; render(); },
     'open-more'() { moreMenu = !moreMenu; seasonMenu = false; render(); },
     lang() { I18N.toggle(); },
     async 'season-all-stats'() {
@@ -7240,7 +7230,9 @@ ${tabRows.map(r => {
       if (!isAdmin()) return;
       const folded = readStore(COLLAPSED_KEY) || {};
       if (folded.match) { folded.match = false; writeStore(COLLAPSED_KEY, folded); }
-      state.matches.push({ id: 'm' + rid(), date: today(), time: '', opponent: '', venue: '', finished: false, announced: false });
+      const id = 'm' + rid();
+      state.matches.push({ id, date: today(), time: '', opponent: '', venue: '', finished: false, announced: false });
+      sheet = { type: 'day', dayId: id };
       commit();
       toast(`Match ${realMatchCount()} added — set its date and opponent.`);
     },
@@ -7297,7 +7289,9 @@ ${tabRows.map(r => {
     },
     'add-training'() {
       if (!isAdmin()) return;
-      state.trainings.push({ id: 't' + rid(), desc: '' });
+      const id = 't' + rid();
+      state.trainings.push({ id, desc: '' });
+      sheet = { type: 'day', dayId: id };
       commit();
       toast(`Training ${state.trainings.length} added.`);
     },
@@ -7738,6 +7732,8 @@ ${tabRows.map(r => {
       if (seasonMenu && !e.target.closest('#season-menu, #season-chip')) { seasonMenu = false; render(); }
       // A tap on the dimmed page around the More sheet closes it.
       if (moreMenu && !e.target.closest('.more-panel, .tab-more')) { moreMenu = false; render(); }
+      // The Add day menu closes on any tap outside it, and after picking from it.
+      if (addMenu && (!e.target.closest('.fab-wrap') || e.target.closest('.fab-menu'))) { addMenu = false; render(); }
       const el = e.target.closest('[data-action]');
       if (!el || el.disabled) return;
       const fn = actions[el.dataset.action];
