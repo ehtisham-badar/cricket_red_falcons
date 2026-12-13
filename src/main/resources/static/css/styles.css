@@ -2822,7 +2822,7 @@ a.btn { text-decoration: none; }
 .seg-tabs .seg-btn.on span { background: rgba(var(--bg-rgb), .15); }
 
 /* Page titles: plain and smaller */
-.cb .page-head h2, .page-head h2 { font-family: var(--body-font); font-weight: 800; font-size: clamp(24px, 3vw, 30px); letter-spacing: -.01em; color: var(--text); background: none; -webkit-text-fill-color: currentColor; filter: none; }
+.cb .page-head h2, .page-head h2 { font-family: var(--body-font); font-weight: 800; font-size: clamp(24px, 3vw, 30px); line-height: 1.25; letter-spacing: -.01em; color: var(--text); background: none; -webkit-text-fill-color: currentColor; filter: none; }
 .cb .page-head h2::after, .page-head h2::after { display: none; }
 .cb .page-head p, .page-head p { font-size: 14px; }
 
