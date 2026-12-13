@@ -2362,6 +2362,7 @@
 
     const views = { news: viewNews, summary: viewHome, money: viewMoney, contrib: viewContrib, days: viewDays, stats: viewStats, players: viewPlayers, announce: viewAnnounce, polls: viewPolls, kit: viewKit, shirtpay: viewShirtMoney, accounts: viewAccounts, tournament: viewTournament, games: viewGames, requests: () => sheetInbox(true), profile: viewProfile, settings: viewSettings };
     // Every screen gets the flat, Cricbuzz-style look (.cb).
+    $('#fab-root').innerHTML = tab === 'days' && isAdmin() ? daysFab() : '';
     $('#view').innerHTML = `<div class="cb cb-${tab}">${archiveBar()}${groupSeg()}${(views[tab] || viewHome)()}</div>`;
     $('#sheet-root').innerHTML = sheet ? renderSheet() : '';
     document.body.classList.toggle('sheet-open', !!sheet);
@@ -3758,8 +3759,20 @@
     const money = (key, value, placeholder, label) => `<span class="money-input"><em>${unit}</em>
       <input type="text" inputmode="decimal" placeholder="${placeholder}" value="${esc(value)}" data-input="${key}" data-focus="${key}" aria-label="${label}"></span>`;
     const tile = (label, body, note, cls = '') => `<div class="lg-tile ${cls}"><span class="lg-label">${label}</span>${body}<small>${note}</small></div>`;
+    const segs = `<span class="lg-segs">${Array.from({ length: count }, (_, i) => `<i class="${i < played ? 'on' : ''}"></i>`).join('')}</span>`;
+
+    // Folded (the default) it is one line; the fee, matches and advance open on a tap. Remembered on this device.
+    if (!(readStore(COLLAPSED_KEY) || {}).leagueOpen) {
+      return `<button class="tour-panel lg-folded" data-action="fold-league" aria-expanded="false" title="Show the league fee, matches and advance">
+        <span class="lg-f-main"><span class="day-kind">League</span><strong>${esc(leagueName())}</strong>
+          <small>${played} of ${count} played${tour.fee > 0 ? ` · ${fmt(tour.perMatch)} per match` : admin ? ' · set the league fee' : ''}</small></span>
+        ${segs}
+        <i class="fold-icon">${icon('<path d="m6 9 6 6 6-6"/>', 18)}</i>
+      </button>`;
+    }
 
     return `<section class="tour-panel">
+      <button class="icon-btn lg-fold" data-action="fold-league" aria-expanded="true" aria-label="Fold the league panel" title="Fold">${icon('<path d="m18 15-6-6-6 6"/>', 18)}</button>
       <div class="lg-head">
         <div class="lg-title">
           <span class="day-kind">League · whole series</span>
@@ -3769,7 +3782,7 @@
         </div>
         <div class="lg-progress" title="${played} of ${count} matches played">
           <span class="lg-pill">${played} of ${count} played</span>
-          <span class="lg-segs">${Array.from({ length: count }, (_, i) => `<i class="${i < played ? 'on' : ''}"></i>`).join('')}</span>
+          ${segs}
         </div>
       </div>
 
@@ -3791,6 +3804,19 @@
       <p class="lg-note">${icon('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>', 16)}
         <span>Each match is paid by the XI who played it, not the 12th man. Matches not played yet are shared by everyone taking part${out ? ` (${out} left out on the Players page)` : ''}.</span></p>
     </section>`;
+  }
+
+  // Days: the floating Add day button and its menu (admin). Drawn outside the page so the page's entry
+  // animation doesn't pin it to the content instead of the screen.
+  function daysFab() {
+    return `<div class="fab-wrap">
+        ${addMenu ? `<div class="fab-menu" role="menu">
+          <button role="menuitem" data-action="add-match">${icon('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', 18)} Match</button>
+          <button role="menuitem" data-action="add-training">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 18)} Training</button>
+          <button role="menuitem" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} 5 test matches</button>
+        </div>` : ''}
+        <button class="fab" data-action="toggle-add" aria-haspopup="menu" aria-expanded="${addMenu}">${icon(addMenu ? '<path d="M18 6 6 18M6 6l12 12"/>' : '<path d="M12 5v14M5 12h14"/>', 20)} ${addMenu ? 'Close' : 'Add day'}</button>
+      </div>`;
   }
 
   function viewDays() {
@@ -3830,14 +3856,7 @@
 
     return `
       ${pageHead('Days', 'Each day’s expenses are split among the players who attended. Whoever paid for an item gets it credited.')}
-      ${admin ? `<div class="fab-wrap">
-        ${addMenu ? `<div class="fab-menu" role="menu">
-          <button role="menuitem" data-action="add-match">${icon('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', 18)} Match</button>
-          <button role="menuitem" data-action="add-training">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 18)} Training</button>
-          <button role="menuitem" data-action="add-test-matches" title="Adds 5 matches with a random playing XI and random stats, for trying the app out">${DICE_ICON} 5 test matches</button>
-        </div>` : ''}
-        <button class="fab" data-action="toggle-add" aria-haspopup="menu" aria-expanded="${addMenu}">${icon(addMenu ? '<path d="M18 6 6 18M6 6l12 12"/>' : '<path d="M12 5v14M5 12h14"/>', 20)} ${addMenu ? 'Close' : 'Add day'}</button>
-      </div>` : ''}
+
       ${warningBanner()}
       ${tournamentPanel()}
       ${trainings.length ? `<section class="day-group ${folded.training ? 'folded' : ''}">
@@ -7218,6 +7237,12 @@ ${tabRows.map(r => {
     'set-theme'(el) {
       writeStore(THEME_KEY, el.dataset.theme);
       applyTheme(el.dataset.theme);
+      render();
+    },
+    'fold-league'() {
+      const folded = readStore(COLLAPSED_KEY) || {};
+      folded.leagueOpen = !folded.leagueOpen;
+      writeStore(COLLAPSED_KEY, folded);
       render();
     },
     'fold-group'(el) {

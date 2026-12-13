@@ -2972,3 +2972,16 @@ a.btn { text-decoration: none; }
 /* Day sheet: the admin's edit fields at the top */
 .day-edit { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .day-edit .danger-text { align-self: flex-start; color: var(--neg); }
+
+/* Days: the League panel folds to one line (the default) */
+.tour-panel.lg-folded { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.lg-f-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.lg-f-main strong { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-f-main small { font-size: 13px; color: var(--muted); }
+.lg-folded .lg-segs { flex: none; }
+.lg-folded .fold-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; border: 1px solid var(--line-2); color: var(--muted); }
+.lg-folded:hover .fold-icon { color: var(--text); border-color: var(--gold); }
+.lg-fold { position: absolute; top: 12px; right: 12px; z-index: 1; width: 34px; height: 34px; min-height: 34px; }
+[dir="rtl"] .lg-fold { right: auto; left: 12px; }
+@media (max-width: 420px) { .lg-folded .lg-segs { display: none; } }
+.tour-panel:not(.lg-folded) .lg-head { padding-inline-end: 44px; }
