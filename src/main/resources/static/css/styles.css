@@ -2985,3 +2985,10 @@ a.btn { text-decoration: none; }
 [dir="rtl"] .lg-fold { right: auto; left: 12px; }
 @media (max-width: 420px) { .lg-folded .lg-segs { display: none; } }
 .tour-panel:not(.lg-folded) .lg-head { padding-inline-end: 44px; }
+
+/* News editor: the AI draft box */
+.news-ai { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding: 12px; border-radius: 12px; border: 1px dashed rgba(var(--gold-rgb), .45); background: rgba(var(--gold-rgb), .06); }
+.news-ai label { display: flex; flex-direction: column; gap: 2px; }
+.news-ai label strong { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); }
+.news-ai small { font-size: 12px; }
+.news-ai .btn { align-self: flex-start; }

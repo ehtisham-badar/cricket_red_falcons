@@ -16,10 +16,29 @@ public class NewsController {
 
     private final NewsService news;
     private final AdminAuth auth;
+    private final com.redfalcons.ledger.service.NewsWriter writer;
 
-    public NewsController(NewsService news, AdminAuth auth) {
+    public NewsController(NewsService news, AdminAuth auth, com.redfalcons.ledger.service.NewsWriter writer) {
         this.news = news;
         this.auth = auth;
+        this.writer = writer;
+    }
+
+    public record Brief(String brief) {
+    }
+
+    /** A draft post (title, tag, text) written by AI from the admin's brief; nothing is posted. Admin only. */
+    @PostMapping("/draft")
+    public ResponseEntity<?> draft(@RequestHeader(value = LedgerController.TOKEN_HEADER, required = false) String token,
+                                   @RequestBody Brief b) {
+        if (!auth.isValidToken(token)) return forbidden();
+        try {
+            return ResponseEntity.ok(writer.draft(b == null ? null : b.brief()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (com.redfalcons.ledger.service.NewsWriter.Unavailable e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", e.getMessage()));
+        }
     }
 
     public record Draft(String title, String tag, String body, Boolean pinned) {

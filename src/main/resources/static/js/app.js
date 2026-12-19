@@ -1467,6 +1467,13 @@
     const d = newsDraft;
     return `<section class="panel news-editor">
       <div class="panel-head"><h3>${d.id ? 'Edit news' : 'New post'}</h3><p class="muted">Lines starting “1.”, “2.” … become a numbered list; “Heading: text” makes the heading bold.</p></div>
+      <div class="news-ai">
+        <label for="news-brief"><strong>${icon('<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', 16)} Write it for me</strong>
+          <small class="muted">Say what the news is for; AI writes a draft below for you to check and edit.</small></label>
+        <textarea id="news-brief" class="field textarea" rows="2" maxlength="1000" placeholder="e.g. Well played on Saturday against Rage Rovers, next match is Tuesday, nets on Friday at 7"
+          data-input="news-brief" data-focus="news-brief">${esc(d.brief || '')}</textarea>
+        <button class="btn btn-gold small" data-action="news-generate" ${d.generating ? 'disabled' : ''}>${d.generating ? 'Writing…' : 'Generate'}</button>
+      </div>
       <div class="news-form">
         <input class="field" type="text" maxlength="120" placeholder="Title" value="${esc(d.title)}" data-input="news-title" data-focus="news-title" aria-label="Title">
         <input class="field" type="text" maxlength="30" placeholder="Tag (e.g. Rules, Fixtures)" value="${esc(d.tag)}" list="news-tags" data-input="news-tag" data-focus="news-tag" aria-label="Tag">
@@ -7158,6 +7165,24 @@ ${tabRows.map(r => {
       } catch (e) {
         toast(e.message || 'Could not change that.');
         el.disabled = false;
+      }
+    },
+    async 'news-generate'() {
+      if (!isAdmin() || !newsDraft || newsDraft.generating) return;
+      const d = newsDraft;
+      if (!(d.brief || '').trim()) { toast('Say what the news is for first.'); return; }
+      if ((d.title.trim() || d.body.trim()) && !(await confirmDialog('Replace what’s written?', 'The new draft takes the place of the title, tag and text below.', 'Replace'))) return;
+      d.generating = true;
+      render();
+      try {
+        const r = await api('POST', '/api/news/draft', { brief: d.brief });
+        if (newsDraft === d) Object.assign(d, { title: r.title || '', tag: r.tag || d.tag, body: r.body || '' });
+        toast('Draft written. Check it before you publish.');
+      } catch (e) {
+        toast(e.message || 'Couldn’t write a draft.');
+      } finally {
+        d.generating = false;
+        if (newsDraft === d) render();
       }
     },
     async 'news-save'(el) {
