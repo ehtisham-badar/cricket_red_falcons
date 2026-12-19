@@ -107,7 +107,7 @@ public record LedgerDto(
      * whether the admin sees the fixtures calendar themselves (null means yes).
      * {@code daysVisibility} works the same way for the Days tab (hidden from viewers unless "all").
      * {@code ballsPerOver} is the season's format: 5 (the Hundred, 100 balls) or 6 (T20); null means 5, as Season 1 was.
-     * {@code leagueUrl} is the season's tournament page on Crickslab ("" means the server's default; null on save keeps it).
+     * {@code leagueUrl} is the season's tournament page on Crickslab or Zooter ("" means the server's default; null on save keeps it).
      * {@code shirts}: the shirt and kit features (orders, sizes, shirt money) are on; {@code divide}: the Divide money
      * option shows on Team. Both null mean on (as in Season 1); null on save keeps the stored choice.
      */

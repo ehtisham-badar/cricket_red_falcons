@@ -30,9 +30,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The Hundred Premier League as published on Crickslab: points table, results and top players. The server
- * reads the public tournament page (allowed by Crickslab's robots.txt; its /api/ paths are not used) once a
- * week, after Saturday's matches ({@link #FETCH_DAY} from {@link #FETCH_FROM}, Pakistan time), stores the copy
+ * The HPL as published on Crickslab or, from Season 2, on Zooter Live (see {@link ZooterFeed}): points table,
+ * results and top players. The server reads the public tournament page (allowed by Crickslab's robots.txt; its
+ * /api/ paths are not used), or Zooter's public tournament JSON, once a week, after Saturday's matches ({@link #FETCH_DAY} from {@link #FETCH_FROM}, Pakistan time), stores the copy
  * in our database and serves every request from it. The admin's refresh button can still fetch at any time.
  */
 @Service
@@ -68,7 +68,7 @@ public class LeagueFeedService {
         this.settings = settings;
     }
 
-    /** The setting that holds the season's tournament page on Crickslab. */
+    /** The setting that holds the season's tournament page (on Crickslab or Zooter). */
     public static final String LEAGUE_URL = "leagueUrl";
 
     /** Stored as the season's page when the season has none yet, so the server's default (an older season's) isn't used. */
@@ -86,7 +86,7 @@ public class LeagueFeedService {
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
     /** The league page's own data for each finished Red Falcons match, as fetched (kept in memory, for the scorecard import). */
-    private final Map<Long, String> matchData = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> matchData = new java.util.concurrent.ConcurrentHashMap<>();
     private Map<String, Object> cached;
     private Instant fetchedAt = Instant.EPOCH;
     private Instant lastTry = Instant.EPOCH;
@@ -102,7 +102,7 @@ public class LeagueFeedService {
     }
 
     /** The league page's own data for a finished Red Falcons match, or null when this server hasn't fetched the page since it started. */
-    public String matchData(long id) {
+    public String matchData(String id) {
         return matchData.get(id);
     }
 
@@ -192,7 +192,7 @@ public class LeagueFeedService {
     @SuppressWarnings("unchecked")
     private boolean refresh() {
         try {
-            Map<String, Object> fresh = parse(fetch());
+            Map<String, Object> fresh = ZooterFeed.isZooter(url()) ? fetchZooter() : parse(fetch());
             synchronized (this) {
                 load();
                 int before = cached == null ? -1 : played((List<Map<String, Object>>) cached.get("pointsTable"));
@@ -204,7 +204,7 @@ public class LeagueFeedService {
             if (events != null) events.publishEvent(new LeagueRefreshed());
             return true;
         } catch (Exception e) {
-            log.warn("HPL feed: could not refresh from Crickslab ({}); keeping the last copy.", e.getMessage());
+            log.warn("HPL feed: could not refresh from {} ({}); keeping the last copy.", ZooterFeed.isZooter(url()) ? "Zooter" : "Crickslab", e.getMessage());
             return false;
         } finally {
             synchronized (this) { refreshing = false; }
@@ -217,6 +217,20 @@ public class LeagueFeedService {
         out.put("available", true);
         out.put("updatedAt", fetchedAt.toString());
         return out;
+    }
+
+    /**
+     * A Zooter tournament: the JSON its own site reads. Zooter's server sleeps when idle and can take a minute to
+     * wake, hence the long timeout.
+     */
+    private Map<String, Object> fetchZooter() throws Exception {
+        String source = url();
+        HttpRequest req = HttpRequest.newBuilder(ZooterFeed.tournamentApi(ZooterFeed.tournamentId(source))).timeout(Duration.ofSeconds(90))
+                .header("User-Agent", "RedFalconsLedger/1.0 (+https://red-falcons-ledger.vercel.app)")
+                .header("Accept", "application/json").GET().build();
+        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+        if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
+        return ZooterFeed.summary(json.readTree(res.body()), source);
     }
 
     /**
@@ -353,7 +367,7 @@ public class LeagueFeedService {
             r.put("playerOfMatch", x.path("manOfTheMatch").path("name").asString(""));
             r.put("summaryUrl", x.path("summary_view_url").asString(""));
             if ("Completed".equalsIgnoreCase(status) && x.toString().toLowerCase(Locale.ROOT).contains("red falcons")) {
-                matchData.put(x.path("id").asLong(), x.toString());
+                matchData.put(String.valueOf(x.path("id").asLong()), x.toString());
             }
             results.add(r);
         }

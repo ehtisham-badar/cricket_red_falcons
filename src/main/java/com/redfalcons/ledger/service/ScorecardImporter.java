@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 /**
  * The admin's refresh button also brings in the scorecard of each finished Red Falcons league match that the
  * ledger has no stats for yet: it reads the match's Crickslab page (only if that site's robots.txt allows it),
+ * or for a Zooter season the full scorecard stored from Zooter's match data,
  * matches the names to the squad and fills the match's stats. Stats that are already there are never
  * overwritten, and nothing is written unless the scorecard adds up to the team's total.
  */
@@ -35,7 +36,7 @@ public class ScorecardImporter {
     private static final String AGENT = "RedFalconsLedger";
     private static final int MAX_PER_REFRESH = 4;
     private static final Pattern US = Pattern.compile("red\\s*falcons", Pattern.CASE_INSENSITIVE);
-    /** Crickslab names (as {@link NameMatch#norm} gives them) that differ from the squad's, as the admin mapped them. */
+    /** Crickslab and Zooter names (as {@link NameMatch#norm} gives them) that differ from the squad's, as the admin mapped them. */
     static final Map<String, String> CRICKSLAB_NAMES = Map.of(
             "haidar", "Haider Ali",
             "haider", "Haider Sami",
@@ -43,7 +44,9 @@ public class ScorecardImporter {
             "rana abu bakar saeed", "Rana Abubakar Saeed",
             "roshan ullah zaheer", "Roshaan Ullah Zaheer",
             "syed ahsan hamdani", "Ahsan",
-            "umair ayub", "Umair Ayub Rana");
+            "umair ayub", "Umair Ayub Rana",
+            "muhammad ahmad khan", "Ahmad Khan",
+            "muhammad shahroz khan", "Shehroz");
     /** Catchers, whom Crickslab's dismissal text names by first name only. */
     static final Map<String, String> CATCHER_NAMES = Map.of(
             "haider", "Haider Ali",
@@ -103,6 +106,7 @@ public class ScorecardImporter {
     @SuppressWarnings("unchecked")
     public synchronized List<Map<String, Object>> importMissing() {
         List<Map<String, Object>> report = new ArrayList<>();
+        tournament.fetchMissing(); // the stored full scorecards come first (for a Zooter season they are the only source)
         Map<String, Object> summary = feed.summary();
         List<Map<String, Object>> results = (List<Map<String, Object>>) summary.getOrDefault("results", List.of());
         Map<String, List<String>> robots = new HashMap<>();
@@ -123,7 +127,7 @@ public class ScorecardImporter {
             stats.findAll().forEach(s -> { if (s.getMatchId().equals(matchId)) have.add(s.getPlayerId()); });
             if (!have.isEmpty()) { // already has stats: leave them alone, only add players on the stored scorecard who have none
                 try {
-                    report.add(importOne(label, matchId, ((Number) r.get("id")).longValue(), "", us, them, robots, have));
+                    report.add(importOne(label, matchId, String.valueOf(r.get("id")), "", us, them, robots, have));
                 } catch (Exception e) {
                     log.warn("Scorecard top-up for {} failed: {}", label, e.getMessage());
                     report.add(entry(label, "failed", "Could not read the scorecard: " + e.getMessage()));
@@ -134,7 +138,7 @@ public class ScorecardImporter {
             if (fetched >= MAX_PER_REFRESH) { report.add(entry(label, "skipped", "Several scorecards waiting; press refresh again for the rest.")); continue; }
             fetched++;
             try {
-                report.add(importOne(label, matchId, ((Number) r.get("id")).longValue(), url, us, them, robots, Set.of()));
+                report.add(importOne(label, matchId, String.valueOf(r.get("id")), url, us, them, robots, Set.of()));
             } catch (Exception e) {
                 log.warn("Scorecard import for {} failed: {}", label, e.getMessage());
                 report.add(entry(label, "failed", "Could not read the scorecard: " + e.getMessage()));
@@ -158,7 +162,7 @@ public class ScorecardImporter {
      * {@code have}: players who already have stats for the match. They are left alone, and when there are any only the
      * stored scorecard is read (Crickslab isn't asked again) to add the players who are missing.
      */
-    Map<String, Object> importOne(String label, String matchId, long resultId, String url, Map<String, Object> us, Map<String, Object> them,
+    Map<String, Object> importOne(String label, String matchId, String resultId, String url, Map<String, Object> us, Map<String, Object> them,
                                   Map<String, List<String>> robots, Set<String> have) throws Exception {
         List<Player> squad = players.findAll();
         List<NameMatch.Squad> names = squad.stream().map(p -> new NameMatch.Squad(p.getId(), p.getName())).toList();
@@ -191,7 +195,7 @@ public class ScorecardImporter {
             URI uri = scorecardUri(url);
             try {
                 if (uri == null) {
-                    why.add("no scorecard page link for this match");
+                    if (!url.contains("zooter.live")) why.add("no scorecard page link for this match");
                 } else if (!allowed(uri, robots)) {
                     why.add("scorecard page: Crickslab's robots.txt does not allow reading it");
                 } else {
@@ -280,7 +284,7 @@ public class ScorecardImporter {
 
     /** Our card from the Tournament tab's stored scorecard of the match, or null when there isn't one. */
     @SuppressWarnings("unchecked")
-    private ScorecardParser.Card fromStored(long resultId, String ourTeam) {
+    private ScorecardParser.Card fromStored(String resultId, String ourTeam) {
         Map<String, Object> sc = tournament.scorecard(resultId).orElse(null);
         if (sc == null || !Boolean.TRUE.equals(sc.get("available"))) return null;
         List<Map<String, Object>> innings = (List<Map<String, Object>>) sc.getOrDefault("innings", List.of());

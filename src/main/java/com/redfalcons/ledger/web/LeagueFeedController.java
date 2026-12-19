@@ -33,7 +33,7 @@ public class LeagueFeedController {
         this.reports = reports;
     }
 
-    /** The admin's refresh button: fetch the latest from Crickslab now. */
+    /** The admin's refresh button: fetch the latest from the league's page (Crickslab or Zooter) now. */
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(@RequestHeader(value = LedgerController.TOKEN_HEADER, required = false) String token) {
         if (!auth.isValidToken(token)) {
@@ -68,7 +68,9 @@ public class LeagueFeedController {
 
     /** The full scorecard of any league match (both innings), for the Tournament tab. Everyone may see it. */
     @GetMapping("/matches/{id}/scorecard")
-    public ResponseEntity<?> scorecard(@org.springframework.web.bind.annotation.PathVariable long id) {
+    public ResponseEntity<?> scorecard(@org.springframework.web.bind.annotation.PathVariable String id) {
+        // Crickslab ids are numbers, Zooter's are UUIDs; nothing else is a league match.
+        if (!id.matches("[0-9A-Za-z-]{1,64}")) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "That isn't a match in the league."));
         return tournament.scorecard(id).<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "That isn't a match in the league.")));
     }

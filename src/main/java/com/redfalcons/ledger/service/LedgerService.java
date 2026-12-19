@@ -706,7 +706,7 @@ public class LedgerService {
     }
 
     /**
-     * The season's tournament page on Crickslab; "" means none yet (the server's default is an older season's). A different page is a
+     * The season's tournament page on Crickslab or Zooter; "" means none yet (the server's default is an older season's). A different page is a
      * different league, so the stored table, results and scorecards are dropped and read again from it.
      */
     public void setLeagueUrl(String value) {
@@ -716,11 +716,11 @@ public class LedgerService {
         league.startOver();
     }
 
-    /** A tournament page link, trimmed; "" for none. Anything but a crickslab.com page is refused. */
+    /** A tournament page link, trimmed; "" for none. Anything but a crickslab.com or zooter.live tournament page is refused. */
     public static String checkLeagueUrl(String value) {
         String v = value == null ? "" : value.trim();
-        if (!v.isEmpty() && !CRICKSLAB_PAGE.matcher(v).matches()) {
-            throw new IllegalArgumentException("Paste the tournament's page link from crickslab.com.");
+        if (!v.isEmpty() && !CRICKSLAB_PAGE.matcher(v).matches() && !ZooterFeed.isZooter(v)) {
+            throw new IllegalArgumentException("Paste the tournament's page link from zooter.live (or crickslab.com).");
         }
         return v;
     }

@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 /**
  * Full scorecards of every HPL match (both innings, both teams), for the Tournament tab. Each finished match's
  * scorecard is read once from its public Crickslab page (under /match-central/, which Crickslab's robots.txt
- * allows) and kept in our database; the app is always served from there and never waits on Crickslab. They are
+ * allows), or from Zooter's public match JSON for a Zooter season, and kept in our database; the app is always served from there and never waits on Crickslab. They are
  * read right after each league fetch (Saturday 6 pm, or the admin's refresh button), and once at the first start
  * so the matches already played have theirs.
  */
@@ -62,7 +62,7 @@ public class TournamentScorecards {
 
     /** The stored scorecard of league match {@code id} (never fetched here). Empty when it isn't a league match. */
     @SuppressWarnings("unchecked")
-    public Optional<Map<String, Object>> scorecard(long id) {
+    public Optional<Map<String, Object>> scorecard(String id) {
         Map<String, Object> match = matches().stream().filter(r -> String.valueOf(r.get("id")).equals(String.valueOf(id))).findFirst().orElse(null);
         if (match == null) return Optional.empty();
         Map<String, Object> stored = store.findById(key(id)).map(this::read).orElse(null);
@@ -78,7 +78,7 @@ public class TournamentScorecards {
         store.findAll().forEach(row -> {
             if (!row.getId().startsWith("sc-")) return;
             Map<String, Object> card = read(row);
-            if (card != null) out.put(row.getId().substring(3), card);
+            if (card != null) out.put(card.get("id") != null ? String.valueOf(card.get("id")) : row.getId().substring(3), card);
         });
         return out;
     }
@@ -106,10 +106,14 @@ public class TournamentScorecards {
         int added = 0;
         for (Map<String, Object> m : matches()) {
             if (!finished(m)) continue;
-            long id;
-            try { id = Long.parseLong(String.valueOf(m.get("id"))); } catch (NumberFormatException e) { continue; }
+            String id = String.valueOf(m.get("id"));
             Map<String, Object> have = store.findById(key(id)).map(this::read).orElse(null);
             if (have != null && Boolean.TRUE.equals(have.get("finished"))) continue; // read once; an unfinished copy is read again
+            String zooterMatch = String.valueOf(m.getOrDefault("matchId", ""));
+            if (!zooterMatch.isEmpty()) {
+                if (fetchZooter(id, zooterMatch, String.valueOf(m.getOrDefault("summaryUrl", "")))) added++;
+                continue;
+            }
             URI page = scorecardPage(String.valueOf(m.getOrDefault("summaryUrl", "")));
             if (page == null) continue;
             try {
@@ -145,8 +149,46 @@ public class TournamentScorecards {
         return "Completed".equalsIgnoreCase(String.valueOf(m.get("status"))) || !String.valueOf(m.getOrDefault("result", "")).isEmpty();
     }
 
-    private static String key(long id) {
-        return "sc-" + id;
+    /**
+     * The stored row's id. The column holds 20 characters: a Crickslab match id (a number) is used as it is, a
+     * longer one (a Zooter UUID) by a short hash of it; the card itself keeps the real id ({@code "id"}).
+     */
+    static String key(String id) {
+        if (id.length() <= 17) return "sc-" + id;
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return "sc-" + java.util.HexFormat.of().formatHex(h).substring(0, 17);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A finished Zooter match: its JSON, turned into the same scorecard shape. Returns whether one was stored. */
+    private boolean fetchZooter(String id, String matchId, String page) {
+        URI api = ZooterFeed.matchApi(matchId);
+        if (api == null) return false;
+        try {
+            Thread.sleep(Math.max(0, Duration.between(Instant.now(), lastFetch.plus(MIN_GAP)).toMillis()));
+            lastFetch = Instant.now();
+            HttpResponse<String> res = http.send(HttpRequest.newBuilder(api).timeout(Duration.ofSeconds(90))
+                    .header("User-Agent", "RedFalconsLedger/1.0 (+https://red-falcons-ledger.vercel.app)").header("Accept", "application/json").GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
+            Map<String, Object> card = ZooterFeed.scorecard(json.readTree(res.body()));
+            if (!Boolean.TRUE.equals(card.remove("complete")) || ((List<?>) card.get("innings")).size() < 2) return false; // not finished yet: next time
+            card.put("id", id);
+            card.put("source", page);
+            card.put("site", "Zooter");
+            card.put("finished", true);
+            store.save(new LeagueSnapshot(key(id), json.writeValueAsString(card), Instant.now().toString()));
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            log.warn("HPL scorecard {}: could not read it from Zooter ({}); it will be tried at the next fetch.", id, e.getMessage());
+            return false;
+        }
     }
 
     /** The public scorecard page for a match, from the summary link the league page gives. */

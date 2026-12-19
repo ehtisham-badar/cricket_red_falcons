@@ -78,7 +78,7 @@
   let liveState = null;                       // the live ledger, kept while an archive is open
   let seasons = null;
   let seasonDraft = null;
-  let leagueDraft = null;                     // the admin's unsaved Crickslab tournament link                     // name typed for the next archive                         // archived seasons list (null until loaded)                    // Stats tab: 'league' or a match id                        // unsent text in the Add players box
+  let leagueDraft = null;                     // the admin's unsaved tournament link (Zooter or Crickslab)                     // name typed for the next archive                         // archived seasons list (null until loaded)                    // Stats tab: 'league' or a match id                        // unsent text in the Add players box
 
   const $ = sel => document.querySelector(sel);
 
@@ -829,7 +829,13 @@
     render();
   }
 
-  const CRICKSLAB_PAGE = /^https:\/\/(www\.)?crickslab\.com\/\S{1,230}$/;
+  // The season's tournament page: Zooter Live (from Season 2) or Crickslab (Season 1).
+  const LEAGUE_PAGE = /^https:\/\/((www\.)?crickslab\.com\/\S{1,230}|(www\.)?zooter\.live\/tournaments\/[0-9a-fA-F-]{36}([/?#]\S{0,180})?)$/;
+  // Where the league's data comes from, for the wording ("From Zooter").
+  const leagueSite = () => {
+    const src = (hpl && hpl.available && hpl.source) || (state && state.settings.leagueUrl) || '';
+    return (hpl && hpl.site) || (/crickslab\.com/.test(src) ? 'Crickslab' : 'Zooter');
+  };
 
   function sheetNewSeason() {
     if (!nsForm) return '';
@@ -855,8 +861,8 @@
           <label><span>League fee (per team)</span><input class="field" type="text" inputmode="numeric" value="${esc(f.fee)}" placeholder="e.g. 85000" data-input="ns-fee" data-focus="ns-fee" autocomplete="off"></label>
           <label><span>Each player pays up front</span><input class="field" type="text" inputmode="numeric" value="${esc(f.advance)}" placeholder="e.g. 8000" data-input="ns-advance" data-focus="ns-advance" autocomplete="off"></label>
         </div>
-        <label class="ns-url"><span>Tournament page on Crickslab <small class="muted">optional, you can add it later in Settings</small></span>
-          <input class="field" type="url" value="${esc(f.leagueUrl)}" placeholder="https://crickslab.com/match-central/tournament-details/…" data-input="ns-leagueUrl" data-focus="ns-url" autocomplete="off"></label>
+        <label class="ns-url"><span>Tournament page on Zooter <small class="muted">optional, you can add it later in Settings</small></span>
+          <input class="field" type="url" value="${esc(f.leagueUrl)}" placeholder="https://zooter.live/tournaments/…" data-input="ns-leagueUrl" data-focus="ns-url" autocomplete="off"></label>
         <h3 class="sub">Who’s available for ${esc(f.name.trim() || 'the new season')}? <span class="muted">${n} of ${state.players.length}</span></h3>
         <p class="muted">Ticked players carry on with their profiles and photos. You can also leave everyone unticked and add players later from Team → Add players from past seasons.</p>
         <div class="ns-all"><button class="btn btn-ghost small" data-action="ns-all">Select all</button><button class="btn btn-ghost small" data-action="ns-none">Clear</button></div>
@@ -873,7 +879,7 @@
     const f = nsForm;
     if (!f || f.busy) return;
     f.err = !f.name.trim() ? 'Give the new season a name.'
-      : f.leagueUrl.trim() && !CRICKSLAB_PAGE.test(f.leagueUrl.trim()) ? 'Paste the tournament’s page link from crickslab.com, or leave it empty.'
+      : f.leagueUrl.trim() && !LEAGUE_PAGE.test(f.leagueUrl.trim()) ? 'Paste the tournament’s page link from zooter.live, or leave it empty.'
  : '';
     if (f.err) { render(); return; }
     const ok = await confirmDialog(`Start ${f.name.trim()}?`, `${f.archiveName.trim() || 'This season'} is kept under Seasons, then the ledger starts empty for ${f.name.trim()} with ${f.keep.size ? `${f.keep.size} player${f.keep.size === 1 ? '' : 's'}` : 'no players yet (add them from Team)'}. Nothing from ${f.archiveName.trim() || 'this season'}’s money or history comes along.`, 'Start new season');
@@ -1063,7 +1069,7 @@
   let news = null;                            // posts from the server, pinned first
   let newsDraft = null;                       // { id (null for new), title, tag, body, pinned } while editing
 
-  // ---------- HPL live (from Crickslab, via our server) ----------
+  // ---------- HPL live (from Zooter or Crickslab, via our server) ----------
   let hpl = null;                             // the server's summary of the league page
   let hplView = 'table';
   let hplRefreshing = false;
@@ -1147,12 +1153,12 @@
         <div class="hpl-controls">
           ${only ? '' : `<div class="seg hpl-seg">${seg}</div>`}
           ${liveAdmin() ? `<button class="icon-btn hpl-refresh ${hplRefreshing ? 'spinning' : ''}" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}
-            title="Get the latest from Crickslab" aria-label="Refresh league results">${icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>', 18)}</button>` : ''}
+            title="Get the latest from ${leagueSite()}" aria-label="Refresh league results">${icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>', 18)}</button>` : ''}
         </div>
       </div>
       ${body}
       ${liveAdmin() && scorecardReport.length ? `<div class="hpl-cards">${scorecardReport.map(c => `<p class="hpl-card ${esc(c.status)}"><strong>${esc(c.match)}</strong> · ${esc(c.message)}${c.sample ? `<details><summary>What the scorecard page looked like</summary><pre>${esc(c.sample)}</pre></details>` : ''}</p>`).join('')}</div>` : ''}
-      <p class="hpl-source">From <a href="${esc(hpl.source)}" target="_blank" rel="noopener">Crickslab</a>${ago != null ? ` · updated ${ago < 1 ? 'just now' : ago === 1 ? '1 min ago' : ago + ' min ago'}` : ''}</p>
+      <p class="hpl-source">From <a href="${esc(hpl.source)}" target="_blank" rel="noopener">${leagueSite()}</a>${ago != null ? ` · updated ${ago < 1 ? 'just now' : ago === 1 ? '1 min ago' : ago + ' min ago'}` : ''}</p>
     </section>`;
   }
 
@@ -1215,10 +1221,10 @@
     const guestNote = isGuest() ? `<section class="panel guest-note">${icon(PERSON_ICON, 22)}
         <div><strong>Welcome, ${esc((session.name || '').split(' ')[0] || 'there')}!</strong>
         <small>You’re signed in as a guest: follow the league here and make your profile. If you play for Red Falcons, the admin will link your account to the squad.</small></div></section>` : '';
-    const head = guestNote + pageHead('Tournament', hpl && hpl.available ? `${esc(hpl.title)} · every fixture and result, with full scorecards` : 'Fixtures, results and scorecards from Crickslab');
+    const head = guestNote + pageHead('Tournament', hpl && hpl.available ? `${esc(hpl.title)} · every fixture and result, with full scorecards` : `Fixtures, results and scorecards from ${leagueSite()}`);
     if (hpl === null) { loadHpl(); return `${head}<section class="panel"><p class="muted">Loading the league…</p></section>`; }
     if (!hpl.available) return `${head}<section class="panel"><p class="muted">${archive ? 'No tournament table was kept for this season.'
-      : !state.settings.leagueUrl ? (isAdmin() ? 'Add this season’s tournament page from Crickslab in Settings → Preferences, and the table, fixtures and scorecards appear here.' : 'The tournament table appears here once the league starts.')
+      : !state.settings.leagueUrl ? (isAdmin() ? 'Add this season’s tournament page from Zooter in Settings → Preferences, and the table, fixtures and scorecards appear here.' : 'The tournament table appears here once the league starts.')
       : 'The league isn’t available right now.'}</p></section>`;
     const seg = `<div class="seg tour-seg">${[['fixtures', 'Fixtures'], ['table', 'Table'], ['leaders', 'Leaders']].map(([id, label]) =>
       `<button class="seg-btn ${tourView === id ? 'on' : ''}" data-action="tour-view" data-id="${id}">${label}</button>`).join('')}</div>`;
@@ -1229,7 +1235,7 @@
     };
     const all = (hpl.results || []).slice();
     const done = m => !m.live && (/complete/i.test(m.status) || !!m.result);
-    // A match from an earlier day that never finished on Crickslab (left at "toss done", say) is a past one, not upcoming.
+    // A match from an earlier day that never finished on the league's site (left at "toss done", say) is a past one, not upcoming.
     const today = new Date().toLocaleDateString('en-CA');
     const stale = m => !done(m) && !m.live && m.start && String(m.start).slice(0, 10) < today;
     const upcoming = all.filter(m => !done(m) && !stale(m)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
@@ -1249,10 +1255,10 @@
       ${upcoming.length ? `<section class="panel"><div class="panel-head"><h3>Upcoming</h3></div><div class="tf-list">${upcoming.map(row).join('')}</div></section>` : ''}
       <section class="panel"><div class="panel-head"><h3>Results <span class="muted">${results.length}</span></h3><p>Tap a match for its full scorecard.</p></div>
         ${results.length ? `<div class="tf-list">${results.map(row).join('')}</div>` : '<p class="muted">No results yet.</p>'}</section>
-      ${upcoming.length ? '' : '<p class="muted tf-note">New fixtures appear here as soon as the league adds them on Crickslab.</p>'}`;
+      ${upcoming.length ? '' : `<p class="muted tf-note">New fixtures appear here as soon as the league adds them on ${leagueSite()}.</p>`}`;
   }
 
-  // One innings of a Crickslab scorecard: batting, extras and total, fall of wickets, did not bat, then bowling.
+  // One innings of a league scorecard (Zooter or Crickslab): batting, extras and total, fall of wickets, did not bat, then bowling.
   function hplInnings(inn) {
     const us = isUs(inn.team);
     return `<div class="tsc ${us ? 'us' : ''}">
@@ -1297,7 +1303,7 @@
     if (!card && (done || m.live)) loadHplCard(m.id);
     if (card && card.available && (card.innings || []).length) {
       own = `<div class="sc tsc-all">${card.innings.map(hplInnings).join('')}
-        <p class="hpl-source">Scorecard from <a href="${esc(card.source)}" target="_blank" rel="noopener">Crickslab</a></p></div>`;
+        <p class="hpl-source">Scorecard from <a href="${esc(card.source)}" target="_blank" rel="noopener">${esc(card.site || (/crickslab\.com/.test(card.source || '') ? 'Crickslab' : leagueSite()))}</a></p></div>`;
     } else if ((done || m.live) && (!card || card.loading)) {
       own = '<p class="muted center sc-note">Loading the full scorecard…</p>';
     } else if (card && card.available === false && !us) {
@@ -3090,7 +3096,7 @@
     if (!src) {
       // The admin sees here what the last refresh did about this scorecard, and can ask for it again.
       const tried = liveAdmin() ? `<div class="hpl-cards">
-          <button class="btn btn-gold small" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}>Fetch the scorecard from Crickslab</button>
+          <button class="btn btn-gold small" data-action="hpl-refresh" ${hplRefreshing ? 'disabled' : ''}>Fetch the scorecard from ${leagueSite()}</button>
           ${scorecardReport.length ? scorecardReport.map(c => `<p class="hpl-card ${esc(c.status)}"><strong>${esc(c.match)}</strong> · ${esc(c.message)}${c.sample ? `<details><summary>What the page looked like</summary><pre>${esc(c.sample)}</pre></details>` : ''}</p>`).join('')
             : '<p class="hpl-card">Not tried yet since the server started. Tap the button.</p>'}</div>` : '';
       return `${head}<div class="sheet-body"><p class="muted center">The scorecard appears here once the match stats are added.</p>${tried}</div>`;
@@ -5019,8 +5025,8 @@
           </select>
         </div>
         <div class="pref pref-wide">
-          <label for="pref-league">Tournament page on Crickslab<small class="muted">The Tournament tab’s table, fixtures and scorecards come from here</small></label>
-          <div class="pref-url"><input id="pref-league" class="field" type="url" value="${esc(leagueDraft === null ? s.leagueUrl : leagueDraft)}" placeholder="https://crickslab.com/match-central/tournament-details/…" data-input="league-url" data-focus="pref-league" autocomplete="off">
+          <label for="pref-league">Tournament page on Zooter<small class="muted">The Tournament tab’s table, fixtures and scorecards come from here</small></label>
+          <div class="pref-url"><input id="pref-league" class="field" type="url" value="${esc(leagueDraft === null ? s.leagueUrl : leagueDraft)}" placeholder="https://zooter.live/tournaments/…" data-input="league-url" data-focus="pref-league" autocomplete="off">
           <button class="btn btn-ghost small" data-action="save-league-url">Save</button></div>
         </div>
       </section>` : `
@@ -6969,7 +6975,7 @@ ${tabRows.map(r => {
     async 'save-league-url'() {
       if (!isAdmin() || leagueDraft === null) return;
       const v = leagueDraft.trim();
-      if (v && !CRICKSLAB_PAGE.test(v)) { toast('Paste the tournament’s page link from crickslab.com.'); return; }
+      if (v && !LEAGUE_PAGE.test(v)) { toast('Paste the tournament’s page link from zooter.live.'); return; }
       state.settings.leagueUrl = v;
       leagueDraft = null;
       commit();
@@ -7096,7 +7102,7 @@ ${tabRows.map(r => {
         scorecardReport = r.scorecards || [];
         const done = scorecardReport.filter(c => c.status === 'imported'), bad = scorecardReport.filter(c => c.status === 'failed');
         if (done.length) state = await fetchLedger();
-        let msg = r.fetchOk === false ? 'Couldn’t reach Crickslab — showing the last results.' : r.refreshed ? 'League updated from Crickslab.' : 'Already up to date.';
+        let msg = r.fetchOk === false ? `Couldn’t reach ${leagueSite()} — showing the last results.` : r.refreshed ? `League updated from ${leagueSite()}.` : 'Already up to date.';
         if (done.length) msg += ` Scorecard stats imported for ${done.length} match${done.length === 1 ? '' : 'es'}.`;
         if (bad.length) msg += ' A scorecard couldn’t be read — details are under the table.';
         toast(msg);
